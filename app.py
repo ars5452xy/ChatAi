@@ -6,8 +6,8 @@ from pydantic import BaseModel
 
 app = FastAPI()
 
-GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
-API_URL = "".join(["https://", "models.", "github", ".ai/inference/chat/completions"])
+MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY", "")
+API_URL = "".join(["https://", "api.", "mistral", ".ai/v1/chat/completions"])
 
 chat_history = []
 MAX_HISTORY = 100
@@ -25,8 +25,8 @@ def health():
 async def chat(req: ChatRequest):
     global chat_history
 
-    if not GITHUB_TOKEN:
-        return {"reply": "Не задан GITHUB_TOKEN в переменных Railway."}
+    if not MISTRAL_API_KEY:
+        return {"reply": "Не задан MISTRAL_API_KEY в переменных Railway."}
 
     if req.prompt.lower() in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         chat_history.clear()
@@ -41,19 +41,17 @@ async def chat(req: ChatRequest):
     ] + chat_history
 
     headers = {
-        "Authorization": f"Bearer {GITHUB_TOKEN}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
+        "Authorization": f"Bearer {MISTRAL_API_KEY}",
         "Content-Type": "application/json"
     }
 
-    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=15.0) as client:
         try:
             resp = await client.post(
                 API_URL,
                 headers=headers,
                 json={
-                    "model": "openai/gpt-4o-mini",
+                    "model": "mistral-small-latest",
                     "messages": messages,
                     "max_tokens": 250,
                     "temperature": 0.7
@@ -61,8 +59,8 @@ async def chat(req: ChatRequest):
             )
             if resp.status_code != 200 or not resp.text.strip():
                 chat_history.pop()
-                err_text = resp.text[:120] if resp.text else f"пустой ответ ({resp.url})"
-                return {"reply": f"Ошибка GitHub {resp.status_code}: {err_text}"}
+                err_text = resp.text[:120] if resp.text else "пустой ответ"
+                return {"reply": f"Ошибка Mistral {resp.status_code}: {err_text}"}
 
             data = resp.json()
             raw = data["choices"][0]["message"]["content"]
