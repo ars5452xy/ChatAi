@@ -7,12 +7,12 @@ from llama_cpp import Llama
 app = FastAPI()
 llm = None
 chat_history = []
-MAX_HISTORY = 16
+MAX_HISTORY = 14
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
     global llm
-    llm = Llama(model_path="/app/Llama-3.2-1B-Instruct-Q4_K_M.gguf", n_ctx=1024, n_threads=1, verbose=False)
+    llm = Llama(model_path="/app/Llama-3.2-1B-Instruct-Q3_K_S.gguf", n_ctx=1024, n_threads=1, verbose=False)
 
 threading.Thread(target=load_model, daemon=True).start()
 
