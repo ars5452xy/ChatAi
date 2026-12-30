@@ -50,7 +50,7 @@ async def chat(req: ChatRequest):
                 API_URL,
                 headers=headers,
                 json={
-                    "model": "qwen2.5:7b",
+                    "model": "glm-5.3-flash:cloud",
                     "messages": messages,
                     "stream": False
                 }
