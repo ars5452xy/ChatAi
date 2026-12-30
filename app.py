@@ -11,7 +11,7 @@ ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
     global llm
-    llm = Llama(model_path="/app/qwen2.5-1.5b-instruct-q4_k_m.gguf", n_ctx=16384, n_threads=2, verbose=False)
+    llm = Llama(model_path="/app/qwen2.5-1.5b-instruct-q4_k_m.gguf", n_ctx=16384, n_threads=4, verbose=False)
 
 threading.Thread(target=load_model, daemon=True).start()
 
@@ -51,7 +51,7 @@ def chat(req: ChatRequest):
         reply = reply[:397] + "..."
 
     chat_history.append({"role": "assistant", "content": reply})
-    if len(chat_history) > MAX_HISTORY:
+    if len(reply) > MAX_HISTORY:
         chat_history = chat_history[-MAX_HISTORY:]
 
     return {"reply": reply}
