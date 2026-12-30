@@ -5,8 +5,8 @@ from pydantic import BaseModel
 
 app = FastAPI()
 
-DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
-API_URL = "".join(["https://", "api.", "deepseek", ".com/chat/completions"])
+OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "")
+API_URL = "".join(["https://", "ollama", ".com/api/chat"])
 
 chat_history = []
 MAX_HISTORY = 100
@@ -24,8 +24,8 @@ def health():
 async def chat(req: ChatRequest):
     global chat_history
 
-    if not DEEPSEEK_API_KEY:
-        return {"reply": "Не задан DEEPSEEK_API_KEY в переменных Railway."}
+    if not OLLAMA_API_KEY:
+        return {"reply": "Не задан OLLAMA_API_KEY в переменных Railway."}
 
     if req.prompt.lower() in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         chat_history.clear()
@@ -36,11 +36,11 @@ async def chat(req: ChatRequest):
         chat_history = chat_history[-MAX_HISTORY:]
 
     messages = [
-        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft по имени DeepSeek. Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), решай задачи, понимай мемы и помни историю переписки с игроками. Не пиши свой ник в начале ответа."}
+        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), решай задачи, понимай мемы и помни историю переписки с игроками. Не пиши свой ник в начале ответа."}
     ] + chat_history
 
     headers = {
-        "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
+        "Authorization": f"Bearer {OLLAMA_API_KEY}",
         "Content-Type": "application/json"
     }
 
@@ -50,19 +50,18 @@ async def chat(req: ChatRequest):
                 API_URL,
                 headers=headers,
                 json={
-                    "model": "deepseek-chat",
+                    "model": "qwen2.5:7b",
                     "messages": messages,
-                    "max_tokens": 250,
-                    "temperature": 0.7
+                    "stream": False
                 }
             )
             if resp.status_code != 200:
                 chat_history.pop()
                 err_text = resp.text[:120]
-                return {"reply": f"Ошибка DeepSeek {resp.status_code}: {err_text}"}
+                return {"reply": f"Ошибка Ollama {resp.status_code}: {err_text}"}
 
             data = resp.json()
-            reply = data["choices"][0]["message"]["content"].strip()
+            reply = data["message"]["content"].strip()
         except Exception as e:
             chat_history.pop()
             return {"reply": f"Сбой сети: {str(e)[:100]}"}
