@@ -13,7 +13,7 @@ model = None
 def load_model():
     global tokenizer, model
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, torch_dtype="auto", device_map="cpu")
+    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, torch_dtype=torch.float32)
 
 threading.Thread(target=load_model, daemon=True).start()
 
