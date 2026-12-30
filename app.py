@@ -6,8 +6,8 @@ from pydantic import BaseModel
 
 app = FastAPI()
 
-OLLAMA_API_KEY = os.getenv("OLLAMA_API_KEY", "")
-API_URL = "".join(["https://", "ollama", ".com/api/chat"])
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
+API_URL = "".join(["https://", "models.", "github", ".ai/inference/chat/completions"])
 
 chat_history = []
 MAX_HISTORY = 100
@@ -25,8 +25,8 @@ def health():
 async def chat(req: ChatRequest):
     global chat_history
 
-    if not OLLAMA_API_KEY:
-        return {"reply": "Не задан OLLAMA_API_KEY в переменных Railway."}
+    if not GITHUB_TOKEN:
+        return {"reply": "Не задан GITHUB_TOKEN в переменных Railway."}
 
     if req.prompt.lower() in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         chat_history.clear()
@@ -41,7 +41,7 @@ async def chat(req: ChatRequest):
     ] + chat_history
 
     headers = {
-        "Authorization": f"Bearer {OLLAMA_API_KEY}",
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
         "Content-Type": "application/json"
     }
 
@@ -51,18 +51,19 @@ async def chat(req: ChatRequest):
                 API_URL,
                 headers=headers,
                 json={
-                    "model": "glm-5.3-flash:cloud",
+                    "model": "openai/gpt-4o-mini",
                     "messages": messages,
-                    "stream": False
+                    "max_tokens": 250,
+                    "temperature": 0.7
                 }
             )
             if resp.status_code != 200:
                 chat_history.pop()
                 err_text = resp.text[:120]
-                return {"reply": f"Ошибка Ollama {resp.status_code}: {err_text}"}
+                return {"reply": f"Ошибка GitHub Models {resp.status_code}: {err_text}"}
 
             data = resp.json()
-            raw = data["message"]["content"]
+            raw = data["choices"][0]["message"]["content"]
             reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         except Exception as e:
             chat_history.pop()
