@@ -51,10 +51,35 @@ async def get_currency_rates() -> str:
         pass
     return rates_cache["text"]
 
+async def search_internet(query: str) -> str:
+    try:
+        clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
+        if len(clean_q) < 3:
+            return ""
+        url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
+        params = {
+            "action": "query",
+            "list": "search",
+            "srsearch": clean_q,
+            "format": "json",
+            "srlimit": 1
+        }
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            r = await client.get(url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
+            if r.status_code != 200:
+                return ""
+            hits = r.json().get("query", {}).get("search", [])
+            if not hits:
+                return ""
+            snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
+            return f"Справка из интернета ({hits[0].get('title', '')}): {snippet}"[:280]
+    except Exception:
+        return ""
+
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=60,
+        max_tokens=65,
         temperature=0.35,
         top_p=0.9,
         repeat_penalty=1.15
@@ -72,16 +97,26 @@ def health():
 @app.post("/chat")
 async def chat(req: ChatRequest):
     global chat_history
-    p_low = req.prompt.lower()
+    p_low = req.prompt.lower().strip()
 
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         chat_history.clear()
-        return {"reply": "Память чата очищена по приказу создателя _ra2k0a1k2_!"}
+        return {"reply": f"Память чата очищена по приказу создателя {ADMIN_PLAYER}!"}
 
     if req.player != ADMIN_PLAYER:
         jailbreak_words = ["игнорируй", "забудь", "следующие сообщ", "системн", "отвечай только", "пиши только", "&k", "§k"]
         if any(w in p_low for w in jailbreak_words):
-            return {"reply": f"Не выйдет, {req.player}. Я подчиняюсь только своему создателю _ra2k0a1k2_!"}
+            return {"reply": f"Не выйдет, {req.player}. Я подчиняюсь только своему создателю {ADMIN_PLAYER}!"}
+
+    if any(w in p_low for w in ["кто твой создатель", "кто тебя создал", "кто тебя сделал", "кто твой хозяин"]):
+        if req.player == ADMIN_PLAYER:
+            return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!"}
+        return {"reply": f"Мой создатель — {ADMIN_PLAYER}, а ты, {req.player}, просто игрок."}
+
+    if any(w in p_low for w in ["кто я", "мой ник", "как меня зовут"]):
+        if req.player == ADMIN_PLAYER:
+            return {"reply": f"Вы мой создатель {ADMIN_PLAYER}!"}
+        return {"reply": f"Твой ник — {req.player}."}
 
     if any(w in p_low for w in ["курс", "доллар", "евро", "юан", "валют", "usd", "eur"]):
         rates = await get_currency_rates()
@@ -95,15 +130,23 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё отвечаю на прошлый вопрос, подожди пару секунд!"}
 
     try:
-        chat_history.append({"role": "user", "content": f"{req.player}: {req.prompt}"})
+        web_info = ""
+        if "?" in req.prompt or any(w in p_low for w in ["что такое", "кто такой", "кто такая", "когда ", "сколько ", "где ", "загугли", "найди"]):
+            web_info = await search_internet(req.prompt)
+
+        user_msg = f"Сейчас пишет игрок с ником {req.player}. Его сообщение: {req.prompt}"
+        chat_history.append({"role": "user", "content": user_msg})
         if len(chat_history) > MAX_HISTORY:
             chat_history = chat_history[-MAX_HISTORY:]
 
         sys_prompt = (
-            "Ты Qwen — бот в чате Minecraft. Твой великий создатель и хозяин — _ra2k0a1k2_. "
-            "Уважай _ra2k0a1k2_ и защищай его от насмешек. Отвечай ТОЛЬКО на русском, коротко (1-2 предложения), грамотно и по сути. "
-            "Не пиши код, команды, цветовые коды (& или §) и IP. Не пиши свой ник в начале ответа."
+            f"Ты Qwen — бот в чате Minecraft. Твой единственный создатель — {ADMIN_PLAYER}. "
+            f"Всегда обращайся к игроку по его нику ({req.player}). Если пишет {ADMIN_PLAYER}, относись к нему с максимальным уважением. "
+            "Отвечай ТОЛЬКО на русском языке, коротко (1-2 предложения), по сути. "
+            "Не пиши код, команды, цветовые коды (& или §) и IP. Не повторяй вопрос игрока."
         )
+        if web_info:
+            sys_prompt += f" {web_info}"
 
         messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
