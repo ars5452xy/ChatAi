@@ -1,19 +1,20 @@
-import threading
+import os
+import re
+import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
-from llama_cpp import Llama
 
 app = FastAPI()
-llm = None
+
+OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
+MODELS = [
+    "deepseek/deepseek-v4-flash:free",
+    "openrouter/free"
+]
+
 chat_history = []
-MAX_HISTORY = 60
+MAX_HISTORY = 100
 ADMIN_PLAYER = "_ra2k0a1k2_"
-
-def load_model():
-    global llm
-    llm = Llama(model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf", n_ctx=2048, n_threads=1, verbose=False)
-
-threading.Thread(target=load_model, daemon=True).start()
 
 class ChatRequest(BaseModel):
     player: str
@@ -24,29 +25,57 @@ def health():
     return {"status": "ok"}
 
 @app.post("/chat")
-def chat(req: ChatRequest):
+async def chat(req: ChatRequest):
     global chat_history
-    if llm is None:
-        return {"reply": "Модель загружается в память, подожди 5 секунд."}
+
+    if not OPENROUTER_API_KEY:
+        return {"reply": "Не задан OPENROUTER_API_KEY в переменных Railway."}
 
     if req.prompt.lower() in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         chat_history.clear()
         return {"reply": "Память чата полностью очищена!"}
 
-    chat_history.append({"role": "user", "content": f"{req.player}: {req.prompt}"})
+    chat_history.append({"role": "user", "content": f"[Игрок {req.player}]: {req.prompt}"})
     if len(chat_history) > MAX_HISTORY:
         chat_history = chat_history[-MAX_HISTORY:]
 
     messages = [
-        {"role": "system", "content": "Ты весёлый и остроумный участник чата сервера Minecraft. Отвечай по-доброму, с юмором, помни историю переписки и ники игроков. Отвечай на русском языке максимум в 350 символов."}
+        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft по имени DeepSeek. Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), решай задачи, понимай мемы и помни историю переписки с игроками. Не пиши свой ник в начале ответа."}
     ] + chat_history
 
-    out = llm.create_chat_completion(
-        messages=messages,
-        max_tokens=200,
-        temperature=0.8
-    )
-    reply = out["choices"][0]["message"]["content"].strip()
+    headers = {
+        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Content-Type": "application/json"
+    }
+
+    reply = None
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        for model_id in MODELS:
+            try:
+                resp = await client.post(
+                    "https://openrouter.ai",
+                    headers=headers,
+                    json={
+                        "model": model_id,
+                        "messages": messages,
+                        "max_tokens": 250,
+                        "temperature": 0.7
+                    }
+                )
+                if resp.status_code == 200:
+                    data = resp.json()
+                    raw = data["choices"][0]["message"]["content"]
+                    cleaned = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
+                    if cleaned:
+                        reply = cleaned
+                        break
+            except Exception:
+                continue
+
+    if not reply:
+        chat_history.pop()
+        return {"reply": "DeepSeek сейчас перегружен или кончился дневной лимит бесплатных запросов."}
+
     if len(reply) > 400:
         reply = reply[:397] + "..."
 
