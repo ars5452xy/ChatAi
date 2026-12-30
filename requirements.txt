@@ -1,3 +1,4 @@
+--extra-index-url https://pytorch.org
 fastapi
 uvicorn
 transformers
