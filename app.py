@@ -1,5 +1,6 @@
 import re
 import time
+import random
 import asyncio
 import threading
 import httpx
@@ -11,7 +12,7 @@ app = FastAPI()
 llm = None
 gen_lock = threading.Lock()
 chat_history = []
-MAX_HISTORY = 6
+MAX_HISTORY = 4
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 rates_cache = {"text": "", "updated": 0.0}
@@ -20,9 +21,9 @@ def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=1024,
-        n_batch=128,
-        n_threads=2,
+        n_ctx=512,
+        n_batch=64,
+        n_threads=1,
         use_mmap=True,
         use_mlock=False,
         verbose=False
@@ -36,14 +37,14 @@ async def get_currency_rates() -> str:
         return rates_cache["text"]
     try:
         url = "".join(["https://", "www.cbr-xml-daily", ".ru/daily_json.js"])
-        async with httpx.AsyncClient(timeout=2.5) as client:
+        async with httpx.AsyncClient(timeout=2.0) as client:
             r = await client.get(url)
             if r.status_code == 200:
                 v = r.json()["Valute"]
                 usd = round(v["USD"]["Value"], 2)
                 eur = round(v["EUR"]["Value"], 2)
                 cny = round(v["CNY"]["Value"], 2)
-                text = f"Официальный курс ЦБ РФ: 1 USD = {usd} ₽, 1 EUR = {eur} ₽, 1 CNY = {cny} ₽."
+                text = f"Курс ЦБ РФ: 1 USD = {usd} ₽, 1 EUR = {eur} ₽, 1 CNY = {cny} ₽."
                 rates_cache["text"] = text
                 rates_cache["updated"] = now
                 return text
@@ -64,7 +65,7 @@ async def search_internet(query: str) -> str:
             "format": "json",
             "srlimit": 1
         }
-        async with httpx.AsyncClient(timeout=2.0) as client:
+        async with httpx.AsyncClient(timeout=1.5) as client:
             r = await client.get(url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
             if r.status_code != 200:
                 return ""
@@ -72,14 +73,14 @@ async def search_internet(query: str) -> str:
             if not hits:
                 return ""
             snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
-            return f"Справка из интернета ({hits[0].get('title', '')}): {snippet}"[:280]
+            return f"Справка ({hits[0].get('title', '')}): {snippet}"[:180]
     except Exception:
         return ""
 
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=65,
+        max_tokens=40,
         temperature=0.35,
         top_p=0.9,
         repeat_penalty=1.15
@@ -118,6 +119,13 @@ async def chat(req: ChatRequest):
             return {"reply": f"Вы мой создатель {ADMIN_PLAYER}!"}
         return {"reply": f"Твой ник — {req.player}."}
 
+    if any(w in p_low for w in ["ты какая нейросеть", "кто ты", "что ты за бот", "какая модель"]):
+        return {"reply": f"Я Qwen, личный ИИ-бот сервера, созданный великим {ADMIN_PLAYER}!"}
+
+    if any(w in p_low for w in ["орел или решка", "орёл или решка", "подбрось монет", "кинь монет"]):
+        side = random.choice(["Орёл!", "Решка!"])
+        return {"reply": f"{req.player}, выпадает: {side}"}
+
     if any(w in p_low for w in ["курс", "доллар", "евро", "юан", "валют", "usd", "eur"]):
         rates = await get_currency_rates()
         if rates:
@@ -127,23 +135,22 @@ async def chat(req: ChatRequest):
         return {"reply": "Загружаюсь в память, подожди 5 секунд."}
 
     if not gen_lock.acquire(blocking=False):
-        return {"reply": "Я ещё отвечаю на прошлый вопрос, подожди пару секунд!"}
+        return {"reply": "Я ещё думаю над прошлым вопросом, подожди 2 секунды!"}
 
     try:
         web_info = ""
         if "?" in req.prompt or any(w in p_low for w in ["что такое", "кто такой", "кто такая", "когда ", "сколько ", "где ", "загугли", "найди"]):
             web_info = await search_internet(req.prompt)
 
-        user_msg = f"Сейчас пишет игрок с ником {req.player}. Его сообщение: {req.prompt}"
+        short_prompt = req.prompt[:120]
+        user_msg = f"Игрок {req.player}: {short_prompt}"
         chat_history.append({"role": "user", "content": user_msg})
         if len(chat_history) > MAX_HISTORY:
             chat_history = chat_history[-MAX_HISTORY:]
 
         sys_prompt = (
-            f"Ты Qwen — бот в чате Minecraft. Твой единственный создатель — {ADMIN_PLAYER}. "
-            f"Всегда обращайся к игроку по его нику ({req.player}). Если пишет {ADMIN_PLAYER}, относись к нему с максимальным уважением. "
-            "Отвечай ТОЛЬКО на русском языке, коротко (1-2 предложения), по сути. "
-            "Не пиши код, команды, цветовые коды (& или §) и IP. Не повторяй вопрос игрока."
+            f"Ты Qwen — бот в чате Minecraft. Твой создатель — {ADMIN_PLAYER}, уважай его. "
+            f"Сейчас пишет {req.player}. Отвечай ТОЛЬКО на русском, очень коротко (1 предложение), без кода и команд."
         )
         if web_info:
             sys_prompt += f" {web_info}"
@@ -155,8 +162,8 @@ async def chat(req: ChatRequest):
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
         if ":" in reply[:25]:
             reply = reply.split(":", 1)[1].strip()
-        if len(reply) > 350:
-            reply = reply[:347] + "..."
+        if len(reply) > 300:
+            reply = reply[:297] + "..."
 
         chat_history.append({"role": "assistant", "content": reply})
         if len(reply) > MAX_HISTORY:
