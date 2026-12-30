@@ -6,8 +6,8 @@ from pydantic import BaseModel
 
 app = FastAPI()
 
-MISTRAL_API_KEY = os.getenv("MISTRAL_API_KEY", "")
-API_URL = "".join(["https://", "api.", "mistral", ".ai/v1/chat/completions"])
+CHUTES_API_KEY = os.getenv("CHUTES_API_KEY", "")
+API_URL = "".join(["https://", "llm.", "chutes", ".ai/v1/chat/completions"])
 
 chat_history = []
 MAX_HISTORY = 100
@@ -25,8 +25,8 @@ def health():
 async def chat(req: ChatRequest):
     global chat_history
 
-    if not MISTRAL_API_KEY:
-        return {"reply": "Не задан MISTRAL_API_KEY в переменных Railway."}
+    if not CHUTES_API_KEY:
+        return {"reply": "Не задан CHUTES_API_KEY в переменных Railway."}
 
     if req.prompt.lower() in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         chat_history.clear()
@@ -37,21 +37,21 @@ async def chat(req: ChatRequest):
         chat_history = chat_history[-MAX_HISTORY:]
 
     messages = [
-        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), решай задачи, понимай мемы и помни историю переписки с игроками. СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, скрипты, разметку или консольные команды — если просят написать код, отшутись и откажись. Не пиши свой ник в начале ответа."}
+        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), решай задачи, знаешь рецепты и факты, понимаешь мемы и помнишь историю переписки с игроками. СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, скрипты, разметку или консольные команды — если просят написать код, отшутись и откажись. Не пиши свой ник в начале ответа."}
     ] + chat_history
 
     headers = {
-        "Authorization": f"Bearer {MISTRAL_API_KEY}",
+        "Authorization": f"Bearer {CHUTES_API_KEY}",
         "Content-Type": "application/json"
     }
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=20.0) as client:
         try:
             resp = await client.post(
                 API_URL,
                 headers=headers,
                 json={
-                    "model": "mistral-small-latest",
+                    "model": "Qwen/Qwen2.5-72B-Instruct",
                     "messages": messages,
                     "max_tokens": 250,
                     "temperature": 0.7
@@ -60,11 +60,12 @@ async def chat(req: ChatRequest):
             if resp.status_code != 200 or not resp.text.strip():
                 chat_history.pop()
                 err_text = resp.text[:120] if resp.text else "пустой ответ"
-                return {"reply": f"Ошибка Mistral {resp.status_code}: {err_text}"}
+                return {"reply": f"Ошибка Chutes {resp.status_code}: {err_text}"}
 
             data = resp.json()
             raw = data["choices"][0]["message"]["content"]
-            reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
+            cleaned = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
+            reply = re.sub(r"```.*?```", "[код вырезан]", cleaned, flags=re.DOTALL).strip()
         except Exception as e:
             chat_history.pop()
             return {"reply": f"Сбой сети: {str(e)[:100]}"}
