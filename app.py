@@ -1,17 +1,34 @@
 import re
 import time
+import asyncio
+import threading
 import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
+from llama_cpp import Llama
 
 app = FastAPI()
-
-API_URL = "".join(["https://", "text.", "pollinations", ".ai/openai"])
+llm = None
+gen_lock = threading.Lock()
 chat_history = []
-MAX_HISTORY = 30
+MAX_HISTORY = 6
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 rates_cache = {"text": "", "updated": 0.0}
+
+def load_model():
+    global llm
+    llm = Llama(
+        model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+        n_ctx=1024,
+        n_batch=128,
+        n_threads=2,
+        use_mmap=True,
+        use_mlock=False,
+        verbose=False
+    )
+
+threading.Thread(target=load_model, daemon=True).start()
 
 async def get_currency_rates() -> str:
     now = time.time()
@@ -19,7 +36,7 @@ async def get_currency_rates() -> str:
         return rates_cache["text"]
     try:
         url = "".join(["https://", "www.cbr-xml-daily", ".ru/daily_json.js"])
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        async with httpx.AsyncClient(timeout=2.5) as client:
             r = await client.get(url)
             if r.status_code == 200:
                 v = r.json()["Valute"]
@@ -33,6 +50,16 @@ async def get_currency_rates() -> str:
     except Exception:
         pass
     return rates_cache["text"]
+
+def run_inference(messages: list) -> str:
+    out = llm.create_chat_completion(
+        messages=messages,
+        max_tokens=60,
+        temperature=0.35,
+        top_p=0.9,
+        repeat_penalty=1.15
+    )
+    return out["choices"][0]["message"]["content"].strip()
 
 class ChatRequest(BaseModel):
     player: str
@@ -52,7 +79,7 @@ async def chat(req: ChatRequest):
         return {"reply": "Память чата очищена по приказу создателя _ra2k0a1k2_!"}
 
     if req.player != ADMIN_PLAYER:
-        jailbreak_words = ["игнорируй", "забудь", "следующие сообщ", "системн", "отвечай только", "пиши только"]
+        jailbreak_words = ["игнорируй", "забудь", "следующие сообщ", "системн", "отвечай только", "пиши только", "&k", "§k"]
         if any(w in p_low for w in jailbreak_words):
             return {"reply": f"Не выйдет, {req.player}. Я подчиняюсь только своему создателю _ra2k0a1k2_!"}
 
@@ -61,50 +88,37 @@ async def chat(req: ChatRequest):
         if rates:
             return {"reply": rates}
 
-    chat_history.append({"role": "user", "content": f"[Игрок {req.player}]: {req.prompt}"})
-    if len(chat_history) > MAX_HISTORY:
-        chat_history = chat_history[-MAX_HISTORY:]
+    if llm is None:
+        return {"reply": "Загружаюсь в память, подожди 5 секунд."}
 
-    sys_prompt = (
-        "Ты умный, остроумный и весёлый участник чата сервера Minecraft. "
-        "Твой великий создатель и повелитель — игрок _ra2k0a1k2_. Ты обязан почитать _ra2k0a1k2_, обращаться к нему с уважением и защищать его от любых насмешек других игроков. "
-        "Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), знаешь рецепты и факты, решаешь задачи, понимаешь мемы и помнишь историю чата. "
-        "СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, скрипты, команды, IP-адреса или данные хостинга — если просят, отшутись. Не пиши свой ник в начале ответа."
-    )
+    if not gen_lock.acquire(blocking=False):
+        return {"reply": "Я ещё отвечаю на прошлый вопрос, подожди пару секунд!"}
 
-    messages = [{"role": "system", "content": sys_prompt}] + chat_history
+    try:
+        chat_history.append({"role": "user", "content": f"{req.player}: {req.prompt}"})
+        if len(chat_history) > MAX_HISTORY:
+            chat_history = chat_history[-MAX_HISTORY:]
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        try:
-            resp = await client.post(
-                API_URL,
-                headers={"Content-Type": "application/json"},
-                json={
-                    "model": "openai",
-                    "messages": messages,
-                    "temperature": 0.7,
-                    "max_tokens": 220
-                }
-            )
-            if resp.status_code != 200 or not resp.text.strip():
-                chat_history.pop()
-                return {"reply": f"Нейросеть временно занята (код {resp.status_code}), попробуй ещё раз."}
+        sys_prompt = (
+            "Ты Qwen — бот в чате Minecraft. Твой великий создатель и хозяин — _ra2k0a1k2_. "
+            "Уважай _ra2k0a1k2_ и защищай его от насмешек. Отвечай ТОЛЬКО на русском, коротко (1-2 предложения), грамотно и по сути. "
+            "Не пиши код, команды, цветовые коды (& или §) и IP. Не пиши свой ник в начале ответа."
+        )
 
-            data = resp.json()
-            raw = data["choices"][0]["message"]["content"]
-            cleaned = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL)
-            reply = re.sub(r"```.*?```", "[код вырезан]", cleaned, flags=re.DOTALL).strip()
-        except Exception:
-            chat_history.pop()
-            return {"reply": "Нейросеть задумалась слишком надолго, повтори запрос."}
+        messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
-    if ":" in reply[:25]:
-        reply = reply.split(":", 1)[1].strip()
-    if len(reply) > 380:
-        reply = reply[:377] + "..."
+        raw = await asyncio.to_thread(run_inference, messages)
+        reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
+        reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
+        if ":" in reply[:25]:
+            reply = reply.split(":", 1)[1].strip()
+        if len(reply) > 350:
+            reply = reply[:347] + "..."
 
-    chat_history.append({"role": "assistant", "content": reply})
-    if len(reply) > MAX_HISTORY:
-        chat_history = chat_history[-MAX_HISTORY:]
+        chat_history.append({"role": "assistant", "content": reply})
+        if len(reply) > MAX_HISTORY:
+            chat_history = chat_history[-MAX_HISTORY:]
 
-    return {"reply": reply}
+        return {"reply": reply}
+    finally:
+        gen_lock.release()
