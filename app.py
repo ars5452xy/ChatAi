@@ -6,12 +6,12 @@ from llama_cpp import Llama
 app = FastAPI()
 llm = None
 chat_history = []
-MAX_HISTORY = 120
+MAX_HISTORY = 80
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
     global llm
-    llm = Llama(model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf", n_ctx=4096, n_threads=1, verbose=False)
+    llm = Llama(model_path="/app/qwen2.5-1.5b-instruct-q3_k_m.gguf", n_ctx=2048, n_threads=2, verbose=False)
 
 threading.Thread(target=load_model, daemon=True).start()
 
@@ -38,7 +38,7 @@ def chat(req: ChatRequest):
         chat_history = chat_history[-MAX_HISTORY:]
 
     messages = [
-        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft. Помни историю переписки и ники игроков, подкалывай их по-доброму, отвечай на русском языке максимум в 350 символов."}
+        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft. Решай задачи, понимай шутки и мемы, помни историю переписки и ники игроков. Отвечай на русском языке максимум в 350 символов."}
     ] + chat_history
 
     out = llm.create_chat_completion(
