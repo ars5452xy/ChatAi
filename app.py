@@ -1,9 +1,10 @@
 import re
 import threading
+import urllib.parse
+import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 from llama_cpp import Llama
-from ddgs import DDGS
 
 app = FastAPI()
 llm = None
@@ -25,14 +26,28 @@ def load_model():
 
 threading.Thread(target=load_model, daemon=True).start()
 
-def search_web(query: str) -> str:
+def search_wiki(query: str) -> str:
     try:
-        with DDGS() as ddgs:
-            results = list(ddgs.text(query, region="ru-ru", max_results=2))
-            if not results:
+        clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
+        if not clean_q:
+            return ""
+        url = "https://wikipedia.org"
+        params = {
+            "action": "query",
+            "list": "search",
+            "srsearch": clean_q,
+            "format": "json",
+            "srlimit": 1
+        }
+        with httpx.Client(timeout=2.0) as client:
+            r = client.get(url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
+            if r.status_code != 200:
                 return ""
-            snippets = [f"{r.get('title', '')}: {r.get('body', '')}" for r in results]
-            return " | ".join(snippets)[:450]
+            hits = r.json().get("query", {}).get("search", [])
+            if not hits:
+                return ""
+            snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
+            return f"{hits[0].get('title', '')}: {snippet}"[:350]
     except Exception:
         return ""
 
@@ -54,7 +69,7 @@ def chat(req: ChatRequest):
         chat_history.clear()
         return {"reply": "Память чата полностью очищена!"}
 
-    web_info = search_web(req.prompt)
+    web_info = search_wiki(req.prompt)
 
     chat_history.append({"role": "user", "content": f"[Игрок {req.player}]: {req.prompt}"})
     if len(chat_history) > MAX_HISTORY:
@@ -62,7 +77,7 @@ def chat(req: ChatRequest):
 
     sys_prompt = "Ты весёлый бот в чате Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-2 предложения), грамотно и по делу. СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, команды, IP-адреса или данные хостинга. Не пиши свой ник в начале ответа."
     if web_info:
-        sys_prompt += f" Актуальная информация из интернета для ответа: {web_info}"
+        sys_prompt += f" Справка из Википедии: {web_info}"
 
     messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
