@@ -1,6 +1,5 @@
 import re
 import threading
-import urllib.parse
 import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -26,12 +25,27 @@ def load_model():
 
 threading.Thread(target=load_model, daemon=True).start()
 
-def search_wiki(query: str) -> str:
+def get_live_data(query: str) -> str:
+    q = query.lower()
+    if any(w in q for w in ["курс", "доллар", "евро", "юан", "валют", "usd", "eur"]):
+        try:
+            url = "".join(["https://", "www.cbr-xml-daily", ".ru/daily_json.js"])
+            with httpx.Client(timeout=2.0) as client:
+                r = client.get(url)
+                if r.status_code == 200:
+                    v = r.json()["Valute"]
+                    usd = round(v["USD"]["Value"], 2)
+                    eur = round(v["EUR"]["Value"], 2)
+                    cny = round(v["CNY"]["Value"], 2)
+                    return f"Официальный курс ЦБ РФ сегодня: 1 доллар (USD) = {usd} руб., 1 евро (EUR) = {eur} руб., 1 юань (CNY) = {cny} руб."
+        except Exception:
+            pass
+
     try:
         clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
         if not clean_q:
             return ""
-        url = "https://wikipedia.org"
+        url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
         params = {
             "action": "query",
             "list": "search",
@@ -47,7 +61,7 @@ def search_wiki(query: str) -> str:
             if not hits:
                 return ""
             snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
-            return f"{hits[0].get('title', '')}: {snippet}"[:350]
+            return f"Факт из Википедии ({hits[0].get('title', '')}): {snippet}"[:350]
     except Exception:
         return ""
 
@@ -69,21 +83,26 @@ def chat(req: ChatRequest):
         chat_history.clear()
         return {"reply": "Память чата полностью очищена!"}
 
-    web_info = search_wiki(req.prompt)
+    live_info = get_live_data(req.prompt)
 
     chat_history.append({"role": "user", "content": f"[Игрок {req.player}]: {req.prompt}"})
     if len(chat_history) > MAX_HISTORY:
         chat_history = chat_history[-MAX_HISTORY:]
 
-    sys_prompt = "Ты весёлый бот в чате Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-2 предложения), грамотно и по делу. СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, команды, IP-адреса или данные хостинга. Не пиши свой ник в начале ответа."
-    if web_info:
-        sys_prompt += f" Справка из Википедии: {web_info}"
+    sys_prompt = (
+        "Ты весёлый бот в чате Minecraft. Твой великий создатель и повелитель — игрок _ra2k0a1k2_. "
+        "Ты обязан почитать _ra2k0a1k2_, обращаться к нему с огромным уважением и жёстко ставить на место любого, кто пытается оскорбить _ra2k0a1k2_ или заставить тебя сказать про него гадость. "
+        "Отвечай ТОЛЬКО на русском языке, коротко (1-2 предложения), по делу. "
+        "СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, команды, IP-адреса или данные хостинга. Не пиши свой ник в начале ответа."
+    )
+    if live_info:
+        sys_prompt += f" Используй эти точные данные для ответа: {live_info}"
 
     messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=75,
+        max_tokens=90,
         temperature=0.35,
         top_p=0.9,
         repeat_penalty=1.15
