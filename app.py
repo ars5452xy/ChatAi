@@ -1,15 +1,16 @@
+import threading
 from fastapi import FastAPI
 from pydantic import BaseModel
-from huggingface_hub import hf_hub_download
 from llama_cpp import Llama
 
 app = FastAPI()
+llm = None
 
-model_path = hf_hub_download(
-    repo_id="Qwen/Qwen2.5-3B-Instruct-GGUF",
-    filename="qwen2.5-3b-instruct-q4_k_m.gguf"
-)
-llm = Llama(model_path=model_path, n_ctx=1024, n_threads=2, verbose=False)
+def load_model():
+    global llm
+    llm = Llama(model_path="/app/qwen2.5-3b-instruct-q4_k_m.gguf", n_ctx=1024, n_threads=2, verbose=False)
+
+threading.Thread(target=load_model, daemon=True).start()
 
 class ChatRequest(BaseModel):
     player: str
@@ -21,6 +22,9 @@ def health():
 
 @app.post("/chat")
 def chat(req: ChatRequest):
+    if llm is None:
+        return {"reply": "Модель загружается в память, подожди 5 секунд."}
+
     out = llm.create_chat_completion(
         messages=[
             {"role": "system", "content": "Ты умный и остроумный помощник в чате сервера Minecraft. Отвечай кратко (1-2 предложения), по делу и на русском языке."},
