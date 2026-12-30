@@ -27,11 +27,13 @@ def chat(req: ChatRequest):
 
     out = llm.create_chat_completion(
         messages=[
-            {"role": "system", "content": "Ты умный и остроумный помощник в чате сервера Minecraft. Отвечай кратко (1-2 предложения), по делу и на русском языке."},
+            {"role": "system", "content": "Ты умный и остроумный помощник в чате сервера Minecraft. Отвечай по делу на русском языке, укладываясь максимум в 350 символов."},
             {"role": "user", "content": f"{req.player}: {req.prompt}"}
         ],
-        max_tokens=80,
+        max_tokens=220,
         temperature=0.7
     )
     reply = out["choices"][0]["message"]["content"].strip()
+    if len(reply) > 400:
+        reply = reply[:397] + "..."
     return {"reply": reply}
