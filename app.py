@@ -1,4 +1,5 @@
 import os
+import re
 import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -36,7 +37,7 @@ async def chat(req: ChatRequest):
         chat_history = chat_history[-MAX_HISTORY:]
 
     messages = [
-        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), решай задачи, понимай мемы и помни историю переписки с игроками. Не пиши свой ник в начале ответа."}
+        {"role": "system", "content": "Ты умный, остроумный и весёлый участник чата сервера Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-3 предложения, до 350 символов), решай задачи, понимай мемы и помни историю переписки с игроками. СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, скрипты, разметку или консольные команды — если просят написать код, отшутись и откажись. Не пиши свой ник в начале ответа."}
     ] + chat_history
 
     headers = {
@@ -61,7 +62,8 @@ async def chat(req: ChatRequest):
                 return {"reply": f"Ошибка Ollama {resp.status_code}: {err_text}"}
 
             data = resp.json()
-            reply = data["message"]["content"].strip()
+            raw = data["message"]["content"]
+            reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         except Exception as e:
             chat_history.pop()
             return {"reply": f"Сбой сети: {str(e)[:100]}"}
