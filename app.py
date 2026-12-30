@@ -8,7 +8,7 @@ llm = None
 
 def load_model():
     global llm
-    llm = Llama(model_path="/app/qwen2.5-3b-instruct-q4_k_m.gguf", n_ctx=1024, n_threads=2, verbose=False)
+    llm = Llama(model_path="/app/qwen2.5-1.5b-instruct-q4_k_m.gguf", n_ctx=1024, n_threads=2, verbose=False)
 
 threading.Thread(target=load_model, daemon=True).start()
 
