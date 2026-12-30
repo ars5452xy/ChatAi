@@ -1,3 +1,4 @@
+import threading
 from fastapi import FastAPI
 from pydantic import BaseModel
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -6,15 +7,29 @@ import torch
 app = FastAPI()
 
 MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
-tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, torch_dtype="auto", device_map="cpu")
+tokenizer = None
+model = None
+
+def load_model():
+    global tokenizer, model
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, torch_dtype="auto", device_map="cpu")
+
+threading.Thread(target=load_model, daemon=True).start()
 
 class ChatRequest(BaseModel):
     player: str
     prompt: str
 
+@app.get("/")
+def health():
+    return {"status": "ok"}
+
 @app.post("/chat")
 def chat(req: ChatRequest):
+    if model is None or tokenizer is None:
+        return {"reply": "Нейросеть еще запускается, попробуй через 10 секунд."}
+
     messages = [
         {"role": "system", "content": "Ты помощник в чате сервера Minecraft. Отвечай кратко (1-2 предложения) на русском языке."},
         {"role": "user", "content": f"Игрок {req.player} спрашивает: {req.prompt}"}
