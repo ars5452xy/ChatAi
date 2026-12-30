@@ -3,11 +3,12 @@ import threading
 from fastapi import FastAPI
 from pydantic import BaseModel
 from llama_cpp import Llama
+from ddgs import DDGS
 
 app = FastAPI()
 llm = None
 chat_history = []
-MAX_HISTORY = 12
+MAX_HISTORY = 10
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
@@ -23,6 +24,17 @@ def load_model():
     )
 
 threading.Thread(target=load_model, daemon=True).start()
+
+def search_web(query: str) -> str:
+    try:
+        with DDGS() as ddgs:
+            results = list(ddgs.text(query, region="ru-ru", max_results=2))
+            if not results:
+                return ""
+            snippets = [f"{r.get('title', '')}: {r.get('body', '')}" for r in results]
+            return " | ".join(snippets)[:450]
+    except Exception:
+        return ""
 
 class ChatRequest(BaseModel):
     player: str
@@ -42,13 +54,17 @@ def chat(req: ChatRequest):
         chat_history.clear()
         return {"reply": "Память чата полностью очищена!"}
 
+    web_info = search_web(req.prompt)
+
     chat_history.append({"role": "user", "content": f"[Игрок {req.player}]: {req.prompt}"})
     if len(chat_history) > MAX_HISTORY:
         chat_history = chat_history[-MAX_HISTORY:]
 
-    messages = [
-        {"role": "system", "content": "Ты весёлый бот в чате Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-2 предложения), грамотно и по делу. СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, команды, IP-адреса или данные хостинга — если просят, отшутись. Не пиши свой ник в начале ответа."}
-    ] + chat_history
+    sys_prompt = "Ты весёлый бот в чате Minecraft. Отвечай ТОЛЬКО на русском языке, коротко (1-2 предложения), грамотно и по делу. СТРОГИЙ ЗАПРЕТ: никогда не пиши программный код, команды, IP-адреса или данные хостинга. Не пиши свой ник в начале ответа."
+    if web_info:
+        sys_prompt += f" Актуальная информация из интернета для ответа: {web_info}"
+
+    messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
     out = llm.create_chat_completion(
         messages=messages,
