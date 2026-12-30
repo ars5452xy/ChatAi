@@ -42,10 +42,12 @@ async def chat(req: ChatRequest):
 
     headers = {
         "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
         "Content-Type": "application/json"
     }
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
         try:
             resp = await client.post(
                 API_URL,
@@ -57,10 +59,10 @@ async def chat(req: ChatRequest):
                     "temperature": 0.7
                 }
             )
-            if resp.status_code != 200:
+            if resp.status_code != 200 or not resp.text.strip():
                 chat_history.pop()
-                err_text = resp.text[:120]
-                return {"reply": f"Ошибка GitHub Models {resp.status_code}: {err_text}"}
+                err_text = resp.text[:120] if resp.text else f"пустой ответ ({resp.url})"
+                return {"reply": f"Ошибка GitHub {resp.status_code}: {err_text}"}
 
             data = resp.json()
             raw = data["choices"][0]["message"]["content"]
