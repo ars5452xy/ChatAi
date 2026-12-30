@@ -1,18 +1,12 @@
 import os
-import re
 import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 app = FastAPI()
 
-OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-API_URL = "https://openrouter.ai" + "/api/v1/chat/completions"
-MODELS = [
-    "deepseek/deepseek-r1-0528:free",
-    "deepseek/deepseek-chat-v3-0324:free",
-    "openrouter/free"
-]
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
+API_URL = "https://" + "api." + "https://deepseek.com"
 
 chat_history = []
 MAX_HISTORY = 100
@@ -30,8 +24,8 @@ def health():
 async def chat(req: ChatRequest):
     global chat_history
 
-    if not OPENROUTER_API_KEY:
-        return {"reply": "Не задан OPENROUTER_API_KEY в переменных Railway."}
+    if not DEEPSEEK_API_KEY:
+        return {"reply": "Не задан DEEPSEEK_API_KEY в переменных Railway."}
 
     if req.prompt.lower() in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         chat_history.clear()
@@ -46,37 +40,32 @@ async def chat(req: ChatRequest):
     ] + chat_history
 
     headers = {
-        "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+        "Authorization": f"Bearer {DEEPSEEK_API_KEY}",
         "Content-Type": "application/json"
     }
 
-    reply = None
     async with httpx.AsyncClient(timeout=15.0) as client:
-        for model_id in MODELS:
-            try:
-                resp = await client.post(
-                    API_URL,
-                    headers=headers,
-                    json={
-                        "model": model_id,
-                        "messages": messages,
-                        "max_tokens": 250,
-                        "temperature": 0.7
-                    }
-                )
-                if resp.status_code == 200:
-                    data = resp.json()
-                    raw = data["choices"][0]["message"]["content"]
-                    cleaned = re.sub(r"<think>.*?</think>", "", raw, flags=re.DOTALL).strip()
-                    if cleaned:
-                        reply = cleaned
-                        break
-            except Exception:
-                continue
+        try:
+            resp = await client.post(
+                API_URL,
+                headers=headers,
+                json={
+                    "model": "deepseek-chat",
+                    "messages": messages,
+                    "max_tokens": 250,
+                    "temperature": 0.7
+                }
+            )
+            if resp.status_code != 200:
+                chat_history.pop()
+                err_text = resp.text[:120]
+                return {"reply": f"Ошибка DeepSeek {resp.status_code}: {err_text}"}
 
-    if not reply:
-        chat_history.pop()
-        return {"reply": "DeepSeek сейчас перегружен или кончился дневной лимит бесплатных запросов."}
+            data = resp.json()
+            reply = data["choices"][0]["message"]["content"].strip()
+        except Exception as e:
+            chat_history.pop()
+            return {"reply": f"Сбой сети: {str(e)[:100]}"}
 
     if len(reply) > 400:
         reply = reply[:397] + "..."
