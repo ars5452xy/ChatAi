@@ -1,5 +1,4 @@
---extra-index-url https://pytorch.org
 fastapi
 uvicorn
-transformers
-torch
+llama-cpp-python
+huggingface-hub
