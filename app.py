@@ -6,7 +6,7 @@ from pydantic import BaseModel
 app = FastAPI()
 
 DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
-API_URL = "https://" + "api." + "https://deepseek.com"
+API_URL = "".join(["https://", "api.", "deepseek", ".com/chat/completions"])
 
 chat_history = []
 MAX_HISTORY = 100
