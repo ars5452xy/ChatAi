@@ -1,21 +1,15 @@
-import threading
 from fastapi import FastAPI
 from pydantic import BaseModel
-from transformers import AutoModelForCausalLM, AutoTokenizer
-import torch
+from huggingface_hub import hf_hub_download
+from llama_cpp import Llama
 
 app = FastAPI()
 
-MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
-tokenizer = None
-model = None
-
-def load_model():
-    global tokenizer, model
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, torch_dtype=torch.bfloat16)
-
-threading.Thread(target=load_model, daemon=True).start()
+model_path = hf_hub_download(
+    repo_id="Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+    filename="qwen2.5-0.5b-instruct-q4_k_m.gguf"
+)
+llm = Llama(model_path=model_path, n_ctx=1024, n_threads=2, verbose=False)
 
 class ChatRequest(BaseModel):
     player: str
@@ -27,20 +21,13 @@ def health():
 
 @app.post("/chat")
 def chat(req: ChatRequest):
-    if model is None or tokenizer is None:
-        return {"reply": "Нейросеть еще запускается, попробуй через 10 секунд."}
-
-    messages = [
-        {"role": "system", "content": "Ты помощник в чате Minecraft. Отвечай очень кратко (1 предложение) на русском языке."},
-        {"role": "user", "content": f"{req.player}: {req.prompt}"}
-    ]
-    text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    inputs = tokenizer([text], return_tensors="pt")
-
-    with torch.inference_mode():
-        outputs = model.generate(**inputs, max_new_tokens=45, do_sample=False)
-
-    generated_ids = outputs[0][len(inputs.input_ids[0]):]
-    reply = tokenizer.decode(generated_ids, skip_special_tokens=True).strip()
-
+    out = llm.create_chat_completion(
+        messages=[
+            {"role": "system", "content": "Ты помощник в чате Minecraft. Отвечай очень кратко (1 предложение) на русском языке."},
+            {"role": "user", "content": f"{req.player}: {req.prompt}"}
+        ],
+        max_tokens=60,
+        temperature=0.7
+    )
+    reply = out["choices"][0]["message"]["content"].strip()
     return {"reply": reply}
