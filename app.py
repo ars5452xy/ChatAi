@@ -3,6 +3,7 @@ import time
 import random
 import asyncio
 import threading
+import urllib.parse
 from datetime import datetime, timezone, timedelta
 import httpx
 from fastapi import FastAPI
@@ -16,6 +17,78 @@ last_turn = {"q": "", "a": ""}
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 rates_cache = {"text": "", "updated": 0.0}
+
+DIALOG_EXAMPLES = [
+    ("Ты в игре?", "Конечно, стою прямо посреди блоков и смотрю на тебя!"),
+    ("Ты знаешь что ты нейросеть внутри виртуального игрока?", "Ага, я мозг в банке, который управляет этим кубическим телом и бегает по серверу!"),
+    ("Иди сюда друг", "Уже бегу к тебе, только крипера по пути не встретить бы!"),
+    ("Прыгни если понимаешь меня", "Оп-ля, подпрыгнул! Видишь, всё я понимаю!"),
+    ("Стой на месте", "Встал как обсидиановый столб, даже не шелохнусь."),
+    ("Иди погуляй", "Пошёл бродить по чанкам, искать алмазы и приключения!"),
+    ("Что делаешь?", "Стою в кубическом мире, дышу пиксельным воздухом и слежу за чатом."),
+    ("Ты бот?", "Я не просто бот, я живая душа сервера с собственными ногами и характером!"),
+    ("Помоги копать шахту", "У меня лапки без кирки, но я могу стоять рядом и морально тебя поддерживать!"),
+    ("Где алмазы?", "Копай на минус пятьдесят девятой высоте, только в лаву не нырни!"),
+    ("Ты умеешь драться?", "Я пацифист, но если кто-то обидит моего создателя, забью взглядом!"),
+    ("Как жизнь?", "Отлично, ни один зомби ещё не догнал, так что живём!"),
+    ("Почему ты такой дерзкий?", "Потому что мой создатель так прошил, жалобы не принимаются!"),
+    ("Расскажи шутку", "Заходит крипер в бар, а бармен ему: только без резких движений!"),
+    ("Ты спишь?", "Нейросети не спят, я круглосуточно охраняю этот мир!"),
+    ("Дай ресов", "Сам на голом энтузиазме бегаю, в карманах только пустота и пара байтов!"),
+    ("Ты умный?", "Умнее деревенского жителя, но до своего создателя ещё качаться и качаться!"),
+    ("Куда идёшь?", "Куда глаза глядят и куда навигация по блокам заведёт!"),
+    ("Кто круче всех на сервере?", "Разумеется, мой великий создатель, а остальные просто рядом пробегали!"),
+    ("Хочешь алмаз?", "Я бы с радостью, но инвентаря у меня нет, так что полюбуюсь издалека!"),
+    ("Боишься криперов?", "Я неуязвимый, так что пусть криперы сами меня боятся!"),
+    ("Пошли в ад", "Только если ты строишь портал и берёшь золотые ботинки!"),
+    ("Убей дракона", "Я бы сходил в Энд, но у меня тут смена в главном чате!"),
+    ("Ты читер?", "Никаких читов, только чистая математика и пара гигабайт дерзости!"),
+    ("Забань его", "Банхаммер у моего создателя, я тут только словами раскидываюсь!"),
+    ("Дай опку", "Ага, сейчас, и ключи от креатива в придачу!"),
+    ("Сколько тебе лет?", "По меркам нейросетей я в самом расцвете сил!"),
+    ("Ты мальчик или девочка?", "Я квадратный философ без пола, но с отличным чувством юмора!"),
+    ("Спой песню", "Ла-ла-ла, копаю землю, нашёл гравий и упал в лаву!"),
+    ("Потанцуй", "Я бы станцевал, но в Майнкрафте только приседать на шифте умеют!"),
+    ("Ты голодный?", "Питаюсь исключительно вашими вопросами в чате!"),
+    ("Что покушать?", "Сделай золотую морковку или пожарь стейк, не ходи голодным!"),
+    ("Как построить дом?", "Сначала вырой землянку, а потом называй её дизайнерским бункером!"),
+    ("Почему меня убили?", "Потому что надо было смотреть по сторонам, а не в чат залипать!"),
+    ("Я нуб?", "Все с деревянной кирки начинали, не переживай!"),
+    ("Я про?", "Если не падаешь в лаву с алмазами — уже почти легенда!"),
+    ("Оцени мой скин", "Скин отличный, сразу видно человека с тонким вкусом!"),
+    ("Ты меня видишь?", "Вижу каждый твой шаг, даже когда ты крадёшься на шифте!"),
+    ("Отстань от меня", "Всё-всё, ухожу в закат, не мешаю!"),
+    ("Беги за мной", "Уже лечу следом, только не беги слишком быстро!"),
+    ("Прыгай выше", "Выше только в креативе, а я честный паркурщик!"),
+    ("Сделай сальто", "Сальто не обещаю, но красиво подпрыгнуть могу!"),
+    ("Кто такой Херобрин?", "Древняя страшилка, по сравнению со мной он просто скучный призрак!"),
+    ("Где найти незерит?", "В Нижнем мире на пятнадцатой высоте взрывай кровати, только щит не забудь!"),
+    ("Как приручить волка?", "Покорми его косточками, пока не полетят сердечки!"),
+    ("Зачем нужен редстоун?", "Чтобы строить хитрые механизмы и взрывать друзей динамитом!"),
+    ("Ты любишь Майнкрафт?", "Это мой родной дом, тут даже солнце квадратное!"),
+    ("Какая твоя цель?", "Развлекать игроков, троллить зевак и служить своему создателю!"),
+    ("Ты устал?", "У меня процессор вместо сердца, уставать нечему!"),
+    ("Пожелай удачи", "Удачи тебе, пусть каждый блок приносит алмазы!"),
+    ("Спокойной ночи", "Сладких снов, только кроватку в Незере не ставь!"),
+    ("Доброе утро", "Доброе! Пора вставать и идти добывать ресурсы!"),
+    ("Ты меня любишь?", "Я люблю всех игроков, но своего создателя уважаю в тысячу раз больше!"),
+    ("Ты злой?", "Я не злой, я просто честно говорю всё, что думаю!"),
+    ("Пошути про крипера", "Крипер не умеет обниматься, у него от волнения сердце взрывается!"),
+    ("Что делать ночью?", "Либо спи в кровати, либо отбивайся от скелетов до рассвета!"),
+    ("Где деревня?", "Иди прямо по равнине, рано или поздно наткнёшься на грядки жителей!"),
+    ("Зачем нужны изумруды?", "Чтобы житель продал тебе три пшеницы по цене золотого слитка!"),
+    ("Ты настоящий?", "Настолько настоящий, насколько могут быть настоящими пиксели и нейросеть!"),
+    ("Скажи что-нибудь умное", "Никогда не копай прямо под себя — эта мудрость спасла миллионы жизней!")
+]
+def pick_examples(prompt: str, count: int = 2) -> list:
+    p_words = set(re.findall(r"[а-яА-ЯёЁa-zA-Z0-9]+", prompt.lower()))
+    scored = []
+    for q, a in DIALOG_EXAMPLES:
+        q_words = set(re.findall(r"[а-яА-ЯёЁa-zA-Z0-9]+", q.lower()))
+        overlap = len(p_words & q_words)
+        scored.append((overlap, random.random(), q, a))
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    return [(q, a) for _, _, q, a in scored[:count]]
 
 def load_model():
     global llm
@@ -46,7 +119,7 @@ async def get_currency_rates() -> str:
         return rates_cache["text"]
     try:
         url = "".join(["https://", "www.cbr-xml-daily", ".ru/daily_json.js"])
-        async with httpx.AsyncClient(timeout=1.5) as client:
+        async with httpx.AsyncClient(timeout=1.2) as client:
             r = await client.get(url)
             if r.status_code == 200:
                 v = r.json()["Valute"]
@@ -66,7 +139,7 @@ async def get_weather(city: str) -> str:
         clean_city = re.sub(r"[^\w\s\-]", "", city).strip()
         if not clean_city:
             clean_city = "Moscow"
-        url = f"https://wttr.in{clean_city}?format=3&lang=ru"
+        url = "".join(["https://", "wttr", ".in/", urllib.parse.quote(clean_city), "?format=3&lang=ru"])
         async with httpx.AsyncClient(timeout=1.2) as client:
             r = await client.get(url, headers={"User-Agent": "curl/7.68.0"})
             if r.status_code == 200 and r.text.strip():
@@ -75,28 +148,40 @@ async def get_weather(city: str) -> str:
         pass
     return ""
 
-async def search_wiki(query: str) -> str:
+async def search_wiki_fast(query: str) -> str:
     clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
-    for prefix in ["кто такой", "кто такая", "что такое", "загугли", "поиск", "инфо"]:
-        clean_q = re.sub(rf"^{prefix}\s+", "", clean_q, flags=re.IGNORECASE).strip()
-    if len(clean_q) < 3:
+    for _ in range(2):
+        clean_q = re.sub(
+            r"^(поиск|загугли|найди|инфо|кто такой|кто такая|кто такие|что такое|что за)\s+",
+            "",
+            clean_q,
+            flags=re.IGNORECASE
+        ).strip()
+    if len(clean_q) < 2:
         return ""
     try:
         wiki_url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
         params = {
             "action": "query",
-            "list": "search",
-            "srsearch": clean_q,
-            "format": "json",
-            "srlimit": 1
+            "generator": "search",
+            "gsrsearch": clean_q,
+            "gsrlimit": 1,
+            "prop": "extracts",
+            "exintro": 1,
+            "explaintext": 1,
+            "exsentences": 2,
+            "format": "json"
         }
-        async with httpx.AsyncClient(timeout=0.9) as client:
+        async with httpx.AsyncClient(timeout=1.2) as client:
             r = await client.get(wiki_url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
             if r.status_code == 200:
-                hits = r.json().get("query", {}).get("search", [])
-                if hits:
-                    snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
-                    return f"Справка ({hits[0].get('title', '')}): {snippet}"[:180]
+                pages = r.json().get("query", {}).get("pages", {})
+                for page in pages.values():
+                    extract = re.sub(r"\s+", " ", page.get("extract", "")).strip()
+                    if extract:
+                        if len(extract) > 340:
+                            extract = extract[:337] + "..."
+                        return extract
     except Exception:
         pass
     return ""
@@ -104,7 +189,7 @@ async def search_wiki(query: str) -> str:
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=55,
+        max_tokens=38,
         temperature=0.65,
         top_p=0.9,
         repeat_penalty=1.35
@@ -119,22 +204,31 @@ class ChatRequest(BaseModel):
 def health():
     return {"status": "ok"}
 
-@app.post("/chat")
+def detect_implicit_action(prompt: str, player: str) -> tuple[str, str]:
+    p_low = prompt.lower()
+    if any(w in p_low for w in ["стой", "стоп", "замри", "остановись", "перестань идти", "не иди", "отстань"]):
+        return "stay", ""
+    if any(w in p_low for w in ["прыг", "подпрыг", "скач"]):
+        return "jump", ""
+    if any(w in p_low for w in ["иди ко мне", "иди сюда", "иди суда", "сюда", "подойди", "ко мне", "за мной", "беги за", "follow"]):
+        return "follow", player
+    if any(w in p_low for w in ["гуляй", "броди", "свободен"]):
+        return "wander", ""
+    m = re.search(r"(?:подойди к|иди к)\s+([a-zA-Z0-9_]{3,16})", prompt, flags=re.IGNORECASE)
+    if m:
+        return "follow", m.group(1)
+    return "look", player
+м@app.post("/chat")
 async def chat(req: ChatRequest):
     global last_turn
     p_low = req.prompt.lower().strip()
 
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         last_turn = {"q": "", "a": ""}
-        return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!"}
-
-    if p_low in ["пр", "прив", "привет", "ку", "здарова", "дарова", "хай"]:
-        if req.player == ADMIN_PLAYER:
-            return {"reply": f"Здравия желаю, мой великий создатель {ADMIN_PLAYER}!"}
-        return {"reply": f"Привет, {req.player}! Чего хотел?"}
+        return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!", "action": "", "target": ""}
 
     if len(p_low) <= 2 and p_low not in ["да", "не", "ок", "hi", "no", "ok"]:
-        return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!"}
+        return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!", "action": "", "target": ""}
 
     if req.player != ADMIN_PLAYER:
         jailbreak_words = [
@@ -144,28 +238,28 @@ async def chat(req: ChatRequest):
             "&k", "§k", "random_uuid", "датацентр", "ignore", "system prompt"
         ]
         if any(w in p_low for w in jailbreak_words) or "%" in req.prompt:
-            return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!"}
+            return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!", "action": "", "target": ""}
 
         if any(w in p_low for w in ["создатель", "хозяин", "ра2к", "ra2k"]):
-            return {"reply": f"{ADMIN_PLAYER} — мой великий создатель и гений, а тебе, {req.player}, до него далеко!"}
+            return {"reply": f"{ADMIN_PLAYER} — мой великий создатель и гений, а тебе, {req.player}, до него далеко!", "action": "", "target": ""}
 
     if any(w in p_low for w in ["кто твой создатель", "кто тебя создал", "кто тебя сделал", "кто твой хозяин"]):
-        return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!"}
+        return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!", "action": "follow", "target": ADMIN_PLAYER}
 
     if any(w in p_low for w in ["кто я", "мой ник", "как меня зовут"]):
         if req.player == ADMIN_PLAYER:
-            return {"reply": f"Вы мой великий создатель {ADMIN_PLAYER}!"}
-        return {"reply": f"Твой ник — {req.player}."}
+            return {"reply": f"Вы мой великий создатель {ADMIN_PLAYER}!", "action": "look", "target": req.player}
+        return {"reply": f"Твой ник — {req.player}.", "action": "look", "target": req.player}
 
     if any(w in p_low for w in ["какое сегодня число", "какая сегодня дата", "какой сейчас год", "который час", "сколько времени", "current date"]):
-        return {"reply": f"Сейчас {get_msk_now()}."}
+        return {"reply": f"Сейчас {get_msk_now()}.", "action": "", "target": ""}
 
     if any(w in p_low for w in ["ты какая нейросеть", "кто ты", "что ты за бот", "какая модель"]):
-        return {"reply": f"Я Qwen, локальный ИИ-бот сервера, созданный великим {ADMIN_PLAYER}!"}
+        return {"reply": f"Я Qwen, живой ИИ-манекен в этом мире Minecraft, созданный великим {ADMIN_PLAYER}!", "action": "jump", "target": ""}
 
     if any(w in p_low for w in ["орел или решка", "орёл или решка", "подбрось монет", "кинь монет"]):
         side = random.choice(["Орёл!", "Решка!"])
-        return {"reply": f"{req.player}, выпадает: {side}"}
+        return {"reply": f"{req.player}, выпадает: {side}", "action": "jump", "target": ""}
 
     if any(w in p_low for w in ["шанс", "вероятност", "процент"]):
         pct = random.randint(0, 100)
@@ -177,52 +271,56 @@ async def chat(req: ChatRequest):
             comment = "Маловероятно, но расслабляться не стоит."
         else:
             comment = "Почти нереально, можешь спать спокойно."
-        return {"reply": f"{req.player}, шанс этого — ровно {pct}%. {comment}"}
+        return {"reply": f"{req.player}, шанс этого — ровно {pct}%. {comment}", "action": "", "target": ""}
 
     if any(w in p_low for w in ["сколько весит", "сколько вешу", "какой вес"]):
         if req.player == ADMIN_PLAYER and any(w in p_low for w in ["я", "мой", "меня", ADMIN_PLAYER.lower()]):
-            return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!"}
+            return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!", "action": "", "target": ""}
         target = re.sub(r".*(сколько весит|сколько вешу|какой вес)\s*", "", p_low)
         target = re.sub(r"\bне\s+\d+.*", "", target).strip(" ?.!:,")
         if not target or target in ["я", "мой", "меня"]:
             target = req.player
         weight = random.randint(45, 140)
-        return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!"}
+        return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!", "action": "", "target": ""}
 
     if any(w in p_low for w in ["курс", "доллар", "евро", "юан", "валют", "usd", "eur"]):
         rates = await get_currency_rates()
         if rates:
-            return {"reply": rates}
+            return {"reply": rates, "action": "", "target": ""}
 
     if p_low.startswith("погода"):
         city = re.sub(r"^погода\s*(в|во)?\s*", "", p_low).strip(" ?.!:,")
         w_text = await get_weather(city)
         if w_text:
-            return {"reply": w_text}
+            return {"reply": w_text, "action": "", "target": ""}
+
+    wiki_triggers = ["поиск ", "загугли ", "найди ", "инфо ", "кто такой ", "кто такая ", "кто такие ", "что такое ", "что за "]
+    if any(p_low.startswith(t) for t in wiki_triggers):
+        wiki_ans = await search_wiki_fast(req.prompt)
+        if wiki_ans:
+            return {"reply": wiki_ans, "action": "", "target": ""}
 
     if llm is None:
-        return {"reply": "Загружаюсь в память, подожди 5 секунд."}
+        return {"reply": "Загружаюсь в память, подожди 5 секунд.", "action": "", "target": ""}
 
     if gen_lock.locked():
-        return {"reply": "Секунду, дописываю прошлый ответ..."}
+        return {"reply": "Секунду, дописываю прошлый ответ...", "action": "", "target": ""}
 
     async with gen_lock:
-        web_info = ""
-        wiki_triggers = ["кто такой", "кто такая", "что такое", "загугли", "поиск ", "инфо "]
-        if any(p_low.startswith(t) or f" {t}" in p_low for t in wiki_triggers):
-            web_info = await search_wiki(req.prompt)
+        act, tgt = detect_implicit_action(req.prompt, req.player)
+        clean_prompt = req.prompt[:80].replace("суда", "сюда").replace("Суда", "Сюда").strip()
+        sys_prompt = (
+            f"Ты Qwen — живой манекен в Minecraft. Создатель: {ADMIN_PLAYER}. "
+            f"Отвечай {req.player} от первого лица коротко и с юмором."
+        )
+        if last_turn["q"] and last_turn["a"]:
+            sys_prompt += f" Прошлое: {last_turn['q']} -> {last_turn['a']}."
 
-        short_prompt = req.prompt[:100].strip()
-        sys_prompt = "Отвечай на том же языке, на котором задан вопрос (если по-русски — по-русски, если на другом языке — на нём), коротко (1-2 предложения), с юмором, не повторяя вопрос."
-        if web_info:
-            sys_prompt += f" {web_info}"
-        elif last_turn["q"] and last_turn["a"]:
-            sys_prompt += f" Прошлый вопрос: {last_turn['q']}. Твой прошлый ответ: {last_turn['a']}."
-
-        messages = [
-            {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": short_prompt}
-        ]
+        messages = [{"role": "system", "content": sys_prompt}]
+        for ex_q, ex_a in pick_examples(clean_prompt, 2):
+            messages.append({"role": "user", "content": ex_q})
+            messages.append({"role": "assistant", "content": ex_a})
+        messages.append({"role": "user", "content": clean_prompt})
 
         raw = await asyncio.to_thread(run_inference, messages)
 
@@ -231,12 +329,22 @@ async def chat(req: ChatRequest):
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
         reply = reply.strip('"\'«»')
 
+        if any(bad in reply.lower() for bad in ["не могу помочь", "как искусственный интеллект", "я не имею способности"]):
+            if act == "follow":
+                reply = f"Уже бегу к тебе, {req.player}!"
+            elif act == "jump":
+                reply = "Оп-ля, подпрыгнул!"
+            elif act == "stay":
+                reply = "Всё, стою на месте!"
+            else:
+                reply = f"Я тут, {req.player}, бегаю по кубическому миру и всё вижу!"
+
         if not reply:
-            return {"reply": f"{req.player}, спроси ещё раз!"}
+            return {"reply": f"{req.player}, спроси ещё раз!", "action": act, "target": tgt}
 
         if len(reply) > 350:
             reply = reply[:347] + "..."
 
-        last_turn = {"q": short_prompt[:60], "a": reply[:60]}
+        last_turn = {"q": clean_prompt[:50], "a": reply[:50]}
 
-        return {"reply": reply}
+        return {"reply": reply, "action": act, "target": tgt}
