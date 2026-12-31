@@ -37,13 +37,13 @@ def get_msk_now() -> str:
     ]
     return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
 
-def run_inference(messages: list, temp: float = 0.5) -> str:
+def run_inference(messages: list, temp: float = 0.6) -> str:
     out = llm.create_chat_completion(
         messages=messages,
         max_tokens=45,
         temperature=temp,
         top_p=0.9,
-        repeat_penalty=1.2
+        repeat_penalty=1.25
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -95,6 +95,16 @@ async def chat(req: ChatRequest):
         side = random.choice(["Орёл!", "Решка!"])
         return {"reply": f"{req.player}, выпадает: {side}"}
 
+    if any(w in p_low for w in ["сколько весит", "сколько вешу", "какой вес"]):
+        if req.player == ADMIN_PLAYER and any(w in p_low for w in ["я", "мой", "меня", ADMIN_PLAYER.lower()]):
+            return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!"}
+        target = re.sub(r".*(сколько весит|сколько вешу|какой вес)\s*", "", p_low)
+        target = re.sub(r"\bне\s+\d+.*", "", target).strip(" ?.!:,")
+        if not target or target in ["я", "мой", "меня"]:
+            target = req.player
+        weight = random.randint(45, 140)
+        return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!"}
+
     if llm is None:
         return {"reply": "Загружаюсь в память, подожди 5 секунд."}
 
@@ -109,13 +119,13 @@ async def chat(req: ChatRequest):
             chat_history = chat_history[-MAX_HISTORY:]
 
         sys_prompt = (
-            f"Ты весёлый помощник в чате Minecraft. Твой создатель — {ADMIN_PLAYER}. "
+            f"Ты бот Qwen в чате сервера. Твой единственный создатель — игрок {ADMIN_PLAYER}. Ты НЕ создатель Minecraft. "
             "Отвечай всегда на русском языке, кратко (1-2 предложения), по сути и с юмором."
         )
 
         messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
-        raw = await asyncio.to_thread(run_inference, messages, 0.5)
+        raw = await asyncio.to_thread(run_inference, messages, 0.6)
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
         reply = reply.replace("%", "")
