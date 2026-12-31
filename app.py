@@ -35,13 +35,13 @@ def get_msk_now() -> str:
     ]
     return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
 
-def run_inference(messages: list, temp: float = 0.55) -> str:
+def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=90,
-        temperature=temp,
+        max_tokens=150,
+        temperature=0.6,
         top_p=0.9,
-        repeat_penalty=1.25
+        repeat_penalty=1.2
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -130,23 +130,21 @@ async def chat(req: ChatRequest):
     try:
         short_prompt = req.prompt[:160].strip()
         messages = [
-            {"role": "system", "content": "Отвечай на русском языке, в 1-2 предложения, с юмором."},
-            {"role": "user", "content": "Как дела, бот?"},
-            {"role": "assistant", "content": "Отлично, копаю алмазы в чате и слежу за порядком!"},
+            {"role": "system", "content": "Отвечай на русском языке, развёрнуто (2-3 предложения, до 350 символов), с юмором."},
             {"role": "user", "content": short_prompt}
         ]
 
-        raw = await asyncio.to_thread(run_inference, messages, 0.55)
-        if p_low.strip("?!. ") in raw.lower():
-            raw = await asyncio.to_thread(run_inference, messages, 0.8)
+        raw = await asyncio.to_thread(run_inference, messages)
 
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
-        reply = reply.replace("%", "").strip('"\'«»')
+        reply = reply.replace("%", "")
+        reply = re.sub(r"^(Конечно!|Хорошо!|Вот[^:]*:)\s*", "", reply, flags=re.IGNORECASE).strip()
+        reply = reply.strip('"\'«»')
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
 
         last_end = max(reply.rfind("."), reply.rfind("!"), reply.rfind("?"))
-        if last_end > 15:
+        if last_end > 20:
             reply = reply[:last_end + 1]
 
         if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
