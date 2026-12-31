@@ -18,7 +18,7 @@ def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=512,
+        n_ctx=312,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
