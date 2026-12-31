@@ -218,7 +218,7 @@ def detect_implicit_action(prompt: str, player: str) -> tuple[str, str]:
     if m:
         return "follow", m.group(1)
     return "look", player
-м@app.post("/chat")
+@app.post("/chat")
 async def chat(req: ChatRequest):
     global last_turn
     p_low = req.prompt.lower().strip()
