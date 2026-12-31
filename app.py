@@ -9,16 +9,16 @@ from llama_cpp import Llama
 
 app = FastAPI()
 llm = None
-gen_lock = threading.Lock()
+gen_lock = asyncio.Lock()
 chat_history = []
-MAX_HISTORY = 20
+MAX_HISTORY = 8
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=1024,
+        n_ctx=512,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
@@ -40,10 +40,10 @@ def get_msk_now() -> str:
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=220,
+        max_tokens=100,
         temperature=0.6,
         top_p=0.9,
-        repeat_penalty=1.15
+        repeat_penalty=1.18
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -128,17 +128,17 @@ async def chat(req: ChatRequest):
     if llm is None:
         return {"reply": "Загружаюсь в память, подожди 5 секунд."}
 
-    if not gen_lock.acquire(blocking=False):
-        return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
+    if gen_lock.locked():
+        return {"reply": "Секунду, дописываю прошлый ответ..."}
 
-    try:
-        short_prompt = req.prompt[:160].strip()
+    async with gen_lock:
+        short_prompt = req.prompt[:120].strip()
         chat_history.append({"role": "user", "content": short_prompt})
         if len(chat_history) > MAX_HISTORY:
             chat_history = chat_history[-MAX_HISTORY:]
 
         messages = [
-            {"role": "system", "content": "Отвечай на русском языке, с юмором, подробно и до конца."}
+            {"role": "system", "content": "Отвечай на русском языке, с юмором, понятно и по делу."}
         ] + chat_history
 
         raw = await asyncio.to_thread(run_inference, messages)
@@ -151,15 +151,13 @@ async def chat(req: ChatRequest):
             chat_history.pop()
             return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
-        if len(reply) > 1200:
-            reply = reply[:1197] + "..."
+        if len(reply) > 600:
+            reply = reply[:597] + "..."
 
         last_assistant = next((m["content"] for m in reversed(chat_history) if m["role"] == "assistant"), "")
         if reply != last_assistant:
-            chat_history.append({"role": "assistant", "content": reply[:140]})
+            chat_history.append({"role": "assistant", "content": reply[:100]})
             if len(chat_history) > MAX_HISTORY:
                 chat_history = chat_history[-MAX_HISTORY:]
 
         return {"reply": reply}
-    finally:
-        gen_lock.release()
