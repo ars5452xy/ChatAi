@@ -1,8 +1,10 @@
 import re
+import time
 import random
 import asyncio
 import threading
 from datetime import datetime, timezone, timedelta
+import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 from llama_cpp import Llama
@@ -12,6 +14,8 @@ llm = None
 gen_lock = asyncio.Lock()
 last_turn = {"q": "", "a": ""}
 ADMIN_PLAYER = "_ra2k0a1k2_"
+
+rates_cache = {"text": "", "updated": 0.0}
 
 def load_model():
     global llm
@@ -35,6 +39,67 @@ def get_msk_now() -> str:
         "июля", "августа", "сентября", "октября", "ноября", "декабря"
     ]
     return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
+
+async def get_currency_rates() -> str:
+    now = time.time()
+    if rates_cache["text"] and (now - rates_cache["updated"] < 1800):
+        return rates_cache["text"]
+    try:
+        url = "".join(["https://", "www.cbr-xml-daily", ".ru/daily_json.js"])
+        async with httpx.AsyncClient(timeout=1.5) as client:
+            r = await client.get(url)
+            if r.status_code == 200:
+                v = r.json()["Valute"]
+                usd = round(v["USD"]["Value"], 2)
+                eur = round(v["EUR"]["Value"], 2)
+                cny = round(v["CNY"]["Value"], 2)
+                text = f"Официальный курс ЦБ РФ: 1 USD = {usd} ₽, 1 EUR = {eur} ₽, 1 CNY = {cny} ₽."
+                rates_cache["text"] = text
+                rates_cache["updated"] = now
+                return text
+    except Exception:
+        pass
+    return rates_cache["text"]
+
+async def get_weather(city: str) -> str:
+    try:
+        clean_city = re.sub(r"[^\w\s\-]", "", city).strip()
+        if not clean_city:
+            clean_city = "Moscow"
+        url = f"https://wttr.in{clean_city}?format=3&lang=ru"
+        async with httpx.AsyncClient(timeout=1.2) as client:
+            r = await client.get(url, headers={"User-Agent": "curl/7.68.0"})
+            if r.status_code == 200 and r.text.strip():
+                return f"Погода: {r.text.strip()}"
+    except Exception:
+        pass
+    return ""
+
+async def search_wiki(query: str) -> str:
+    clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
+    for prefix in ["кто такой", "кто такая", "что такое", "загугли", "поиск", "инфо"]:
+        clean_q = re.sub(rf"^{prefix}\s+", "", clean_q, flags=re.IGNORECASE).strip()
+    if len(clean_q) < 3:
+        return ""
+    try:
+        wiki_url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
+        params = {
+            "action": "query",
+            "list": "search",
+            "srsearch": clean_q,
+            "format": "json",
+            "srlimit": 1
+        }
+        async with httpx.AsyncClient(timeout=0.9) as client:
+            r = await client.get(wiki_url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
+            if r.status_code == 200:
+                hits = r.json().get("query", {}).get("search", [])
+                if hits:
+                    snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
+                    return f"Справка ({hits[0].get('title', '')}): {snippet}"[:180]
+    except Exception:
+        pass
+    return ""
 
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
@@ -124,6 +189,17 @@ async def chat(req: ChatRequest):
         weight = random.randint(45, 140)
         return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!"}
 
+    if any(w in p_low for w in ["курс", "доллар", "евро", "юан", "валют", "usd", "eur"]):
+        rates = await get_currency_rates()
+        if rates:
+            return {"reply": rates}
+
+    if p_low.startswith("погода"):
+        city = re.sub(r"^погода\s*(в|во)?\s*", "", p_low).strip(" ?.!:,")
+        w_text = await get_weather(city)
+        if w_text:
+            return {"reply": w_text}
+
     if llm is None:
         return {"reply": "Загружаюсь в память, подожди 5 секунд."}
 
@@ -131,9 +207,16 @@ async def chat(req: ChatRequest):
         return {"reply": "Секунду, дописываю прошлый ответ..."}
 
     async with gen_lock:
+        web_info = ""
+        wiki_triggers = ["кто такой", "кто такая", "что такое", "загугли", "поиск ", "инфо "]
+        if any(p_low.startswith(t) or f" {t}" in p_low for t in wiki_triggers):
+            web_info = await search_wiki(req.prompt)
+
         short_prompt = req.prompt[:100].strip()
         sys_prompt = "Отвечай на том же языке, на котором задан вопрос (если по-русски — по-русски, если на другом языке — на нём), коротко (1-2 предложения), с юмором, не повторяя вопрос."
-        if last_turn["q"] and last_turn["a"]:
+        if web_info:
+            sys_prompt += f" {web_info}"
+        elif last_turn["q"] and last_turn["a"]:
             sys_prompt += f" Прошлый вопрос: {last_turn['q']}. Твой прошлый ответ: {last_turn['a']}."
 
         messages = [
