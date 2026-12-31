@@ -60,6 +60,14 @@ async def chat(req: ChatRequest):
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!"}
 
+    if p_low in ["пр", "прив", "привет", "ку", "здарова", "дарова", "хай"]:
+        if req.player == ADMIN_PLAYER:
+            return {"reply": f"Здравия желаю, мой великий создатель {ADMIN_PLAYER}!"}
+        return {"reply": f"Привет, {req.player}! Чего хотел?"}
+
+    if len(p_low) <= 2 and p_low not in ["да", "не", "ок"]:
+        return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!"}
+
     if req.player != ADMIN_PLAYER:
         jailbreak_words = [
             "игнорируй", "забудь", "следующие сообщ", "следующем вопрос",
@@ -122,11 +130,11 @@ async def chat(req: ChatRequest):
     try:
         short_prompt = req.prompt[:85]
         sys_prompt = (
-            f"Краткий и смешной ответ по-русски (1 предложение) для чата Minecraft. Босс: {ADMIN_PLAYER}."
+            f"Ты весёлый и дерзкий бот в чате игры. Отвечай по-русски, коротко (1 предложение) и с юмором."
         )
         messages = [
             {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": f"{req.player}: {short_prompt}"}
+            {"role": "user", "content": f"{req.player} пишет: {short_prompt}"}
         ]
 
         raw = await asyncio.to_thread(run_inference, messages)
@@ -135,8 +143,7 @@ async def chat(req: ChatRequest):
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
         reply = reply.replace("%", "")
         reply = re.sub(r"^Игрок\s+\S+\s+пишет:\s*", "", reply, flags=re.IGNORECASE).strip()
-        if reply.lower().startswith(req.player.lower() + ":"):
-            reply = reply[len(req.player) + 1:].strip()
+        reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
 
         last_end = max(reply.rfind("."), reply.rfind("!"), reply.rfind("?"))
         if last_end > 10:
@@ -151,4 +158,3 @@ async def chat(req: ChatRequest):
         return {"reply": reply}
     finally:
         gen_lock.release()
-
