@@ -21,7 +21,7 @@ def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=512,
+        n_ctx=768,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
@@ -53,11 +53,29 @@ async def get_currency_rates() -> str:
     return rates_cache["text"]
 
 async def search_internet(query: str) -> str:
+    clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
+    if len(clean_q) < 2:
+        return ""
     try:
-        clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
-        if len(clean_q) < 3:
-            return ""
-        url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
+        ddg_url = "".join(["https://", "lite.", "duckduckgo", ".com/lite/"])
+        async with httpx.AsyncClient(timeout=2.0, follow_redirects=True) as client:
+            r = await client.post(
+                ddg_url,
+                data={"q": clean_q, "kl": "ru-ru"},
+                headers={"User-Agent": "Mozilla/5.0"}
+            )
+            if r.status_code == 200:
+                snippets = re.findall(r'class="result-snippet"[^>]*>(.*?)</td>', r.text, flags=re.DOTALL)
+                if snippets:
+                    text = re.sub(r"<.*?>", "", snippets[0])
+                    text = re.sub(r"\s+", " ", text).strip()
+                    if len(text) > 15:
+                        return f"Из интернета: {text}"[:220]
+    except Exception:
+        pass
+
+    try:
+        wiki_url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
         params = {
             "action": "query",
             "list": "search",
@@ -66,24 +84,23 @@ async def search_internet(query: str) -> str:
             "srlimit": 1
         }
         async with httpx.AsyncClient(timeout=1.5) as client:
-            r = await client.get(url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
-            if r.status_code != 200:
-                return ""
-            hits = r.json().get("query", {}).get("search", [])
-            if not hits:
-                return ""
-            snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
-            return f"Справка ({hits[0].get('title', '')}): {snippet}"[:180]
+            r = await client.get(wiki_url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
+            if r.status_code == 200:
+                hits = r.json().get("query", {}).get("search", [])
+                if hits:
+                    snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
+                    return f"Из Википедии ({hits[0].get('title', '')}): {snippet}"[:220]
     except Exception:
-        return ""
+        pass
+    return ""
 
-def run_inference(messages: list) -> str:
+def run_inference(messages: list, temp: float = 0.55) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=40,
-        temperature=0.35,
+        max_tokens=45,
+        temperature=temp,
         top_p=0.9,
-        repeat_penalty=1.15
+        repeat_penalty=1.2
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -138,30 +155,33 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди 2 секунды!"}
 
     try:
-        web_info = ""
-        if "?" in req.prompt or any(w in p_low for w in ["что такое", "кто такой", "кто такая", "когда ", "сколько ", "где ", "загугли", "найди"]):
-            web_info = await search_internet(req.prompt)
+        web_info = await search_internet(req.prompt)
 
         short_prompt = req.prompt[:120]
-        user_msg = f"Игрок {req.player}: {short_prompt}"
+        user_msg = f"Игрок {req.player} спрашивает: {short_prompt}"
         chat_history.append({"role": "user", "content": user_msg})
         if len(chat_history) > MAX_HISTORY:
             chat_history = chat_history[-MAX_HISTORY:]
 
         sys_prompt = (
-            f"Ты Qwen — бот в чате Minecraft. Твой создатель — {ADMIN_PLAYER}, уважай его. "
-            f"Сейчас пишет {req.player}. Отвечай ТОЛЬКО на русском, очень коротко (1 предложение), без кода и команд."
+            f"Ты Qwen — дерзкий и весёлый бот в чате Minecraft. Твой великий создатель — {ADMIN_PLAYER}. "
+            f"Ответь игроку {req.player} по-русски в 1 короткое предложение. Никогда не повторяй слова игрока. Без кода и команд."
         )
         if web_info:
             sys_prompt += f" {web_info}"
 
         messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
-        raw = await asyncio.to_thread(run_inference, messages)
+        raw = await asyncio.to_thread(run_inference, messages, 0.55)
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
-        if ":" in reply[:25]:
-            reply = reply.split(":", 1)[1].strip()
+        if reply.lower().startswith(req.player.lower() + ":"):
+            reply = reply[len(req.player) + 1:].strip()
+
+        if reply.lower().strip("?!. ") == p_low.strip("?!. "):
+            raw = await asyncio.to_thread(run_inference, messages, 0.85)
+            reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", raw).strip()
+
         if len(reply) > 300:
             reply = reply[:297] + "..."
 
