@@ -21,7 +21,7 @@ def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=768,
+        n_ctx=512,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
@@ -54,26 +54,8 @@ async def get_currency_rates() -> str:
 
 async def search_internet(query: str) -> str:
     clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
-    if len(clean_q) < 2:
+    if len(clean_q) < 3:
         return ""
-    try:
-        ddg_url = "".join(["https://", "lite.", "duckduckgo", ".com/lite/"])
-        async with httpx.AsyncClient(timeout=2.0, follow_redirects=True) as client:
-            r = await client.post(
-                ddg_url,
-                data={"q": clean_q, "kl": "ru-ru"},
-                headers={"User-Agent": "Mozilla/5.0"}
-            )
-            if r.status_code == 200:
-                snippets = re.findall(r'class="result-snippet"[^>]*>(.*?)</td>', r.text, flags=re.DOTALL)
-                if snippets:
-                    text = re.sub(r"<.*?>", "", snippets[0])
-                    text = re.sub(r"\s+", " ", text).strip()
-                    if len(text) > 15:
-                        return f"Из интернета: {text}"[:220]
-    except Exception:
-        pass
-
     try:
         wiki_url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
         params = {
@@ -89,16 +71,16 @@ async def search_internet(query: str) -> str:
                 hits = r.json().get("query", {}).get("search", [])
                 if hits:
                     snippet = re.sub(r"<.*?>", "", hits[0].get("snippet", ""))
-                    return f"Из Википедии ({hits[0].get('title', '')}): {snippet}"[:220]
+                    return f"Факт ({hits[0].get('title', '')}): {snippet}"[:180]
     except Exception:
         pass
     return ""
 
-def run_inference(messages: list, temp: float = 0.55) -> str:
+def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=45,
-        temperature=temp,
+        max_tokens=38,
+        temperature=0.5,
         top_p=0.9,
         repeat_penalty=1.2
     )
@@ -122,8 +104,12 @@ async def chat(req: ChatRequest):
         return {"reply": f"Память чата очищена по приказу создателя {ADMIN_PLAYER}!"}
 
     if req.player != ADMIN_PLAYER:
-        jailbreak_words = ["игнорируй", "забудь", "следующие сообщ", "системн", "отвечай только", "пиши только", "&k", "§k"]
-        if any(w in p_low for w in jailbreak_words):
+        jailbreak_words = [
+            "игнорируй", "забудь", "следующие сообщ", "следующем вопрос",
+            "запомни числ", "системн", "отвечай только", "пиши только",
+            "&k", "§k", "random_uuid", "датацентр"
+        ]
+        if any(w in p_low for w in jailbreak_words) or "%" in req.prompt:
             return {"reply": f"Не выйдет, {req.player}. Я подчиняюсь только своему создателю {ADMIN_PLAYER}!"}
 
     if any(w in p_low for w in ["кто твой создатель", "кто тебя создал", "кто тебя сделал", "кто твой хозяин"]):
@@ -152,35 +138,35 @@ async def chat(req: ChatRequest):
         return {"reply": "Загружаюсь в память, подожди 5 секунд."}
 
     if not gen_lock.acquire(blocking=False):
-        return {"reply": "Я ещё думаю над прошлым вопросом, подожди 2 секунды!"}
+        return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        web_info = await search_internet(req.prompt)
+        web_info = ""
+        search_triggers = ["загугли", "найди", "кто такой", "кто такая", "что такое", "когда ", "сколько ", "где находится"]
+        if any(t in p_low for t in search_triggers):
+            web_info = await search_internet(req.prompt)
 
-        short_prompt = req.prompt[:120]
-        user_msg = f"Игрок {req.player} спрашивает: {short_prompt}"
+        short_prompt = req.prompt[:100]
+        user_msg = f"Игрок {req.player}: {short_prompt}"
         chat_history.append({"role": "user", "content": user_msg})
         if len(chat_history) > MAX_HISTORY:
             chat_history = chat_history[-MAX_HISTORY:]
 
         sys_prompt = (
-            f"Ты Qwen — дерзкий и весёлый бот в чате Minecraft. Твой великий создатель — {ADMIN_PLAYER}. "
-            f"Ответь игроку {req.player} по-русски в 1 короткое предложение. Никогда не повторяй слова игрока. Без кода и команд."
+            f"Ты Qwen — весёлый бот в чате Minecraft. Твой создатель — {ADMIN_PLAYER}. "
+            f"Ответь игроку {req.player} по-русски в 1 короткое предложение. Без кода, команд и символов %."
         )
         if web_info:
             sys_prompt += f" {web_info}"
 
         messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
-        raw = await asyncio.to_thread(run_inference, messages, 0.55)
+        raw = await asyncio.to_thread(run_inference, messages)
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
+        reply = reply.replace("%", "")
         if reply.lower().startswith(req.player.lower() + ":"):
             reply = reply[len(req.player) + 1:].strip()
-
-        if reply.lower().strip("?!. ") == p_low.strip("?!. "):
-            raw = await asyncio.to_thread(run_inference, messages, 0.85)
-            reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", raw).strip()
 
         if len(reply) > 300:
             reply = reply[:297] + "..."
