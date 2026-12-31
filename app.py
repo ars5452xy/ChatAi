@@ -40,10 +40,10 @@ def get_msk_now() -> str:
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=55,
+        max_tokens=220,
         temperature=0.6,
         top_p=0.9,
-        repeat_penalty=1.2
+        repeat_penalty=1.15
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -132,34 +132,31 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        short_prompt = req.prompt[:110].strip()
+        short_prompt = req.prompt[:160].strip()
         chat_history.append({"role": "user", "content": short_prompt})
         if len(chat_history) > MAX_HISTORY:
             chat_history = chat_history[-MAX_HISTORY:]
 
         messages = [
-            {"role": "system", "content": "Отвечай на русском языке, коротко (1-2 предложения), с юмором."}
+            {"role": "system", "content": "Отвечай на русском языке, с юмором, подробно и до конца."}
         ] + chat_history
 
         raw = await asyncio.to_thread(run_inference, messages)
 
-        reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
-        reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
+        reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", raw).strip()
         reply = reply.replace("%", "")
-        reply = re.sub(r"^(Конечно!|Хорошо!|Вот[^:]*:)\s*", "", reply, flags=re.IGNORECASE).strip()
-        reply = reply.strip('"\'«»')
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
 
         if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
             chat_history.pop()
             return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
-        if len(reply) > 350:
-            reply = reply[:347] + "..."
+        if len(reply) > 1200:
+            reply = reply[:1197] + "..."
 
         last_assistant = next((m["content"] for m in reversed(chat_history) if m["role"] == "assistant"), "")
         if reply != last_assistant:
-            chat_history.append({"role": "assistant", "content": reply[:110]})
+            chat_history.append({"role": "assistant", "content": reply[:140]})
             if len(chat_history) > MAX_HISTORY:
                 chat_history = chat_history[-MAX_HISTORY:]
 
