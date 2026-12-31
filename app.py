@@ -16,7 +16,7 @@ def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=512,
+        n_ctx=384,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
@@ -35,13 +35,13 @@ def get_msk_now() -> str:
     ]
     return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
 
-def run_inference(messages: list, temp: float = 0.75) -> str:
+def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=50,
-        temperature=temp,
-        top_p=0.92,
-        repeat_penalty=1.3
+        max_tokens=32,
+        temperature=0.65,
+        top_p=0.9,
+        repeat_penalty=1.2
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -91,6 +91,18 @@ async def chat(req: ChatRequest):
         side = random.choice(["Орёл!", "Решка!"])
         return {"reply": f"{req.player}, выпадает: {side}"}
 
+    if any(w in p_low for w in ["шанс", "вероятност", "процент"]):
+        pct = random.randint(0, 100)
+        if pct >= 85:
+            comment = "Готовься, это почти неизбежно!"
+        elif pct >= 50:
+            comment = "Шансы высокие, я бы напрягся."
+        elif pct >= 20:
+            comment = "Маловероятно, но расслабляться не стоит."
+        else:
+            comment = "Почти нереально, можешь спать спокойно."
+        return {"reply": f"{req.player}, шанс этого — ровно {pct}%. {comment}"}
+
     if any(w in p_low for w in ["сколько весит", "сколько вешу", "какой вес"]):
         if req.player == ADMIN_PLAYER and any(w in p_low for w in ["я", "мой", "меня", ADMIN_PLAYER.lower()]):
             return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!"}
@@ -108,32 +120,35 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        short_prompt = req.prompt[:100]
+        short_prompt = req.prompt[:85]
         sys_prompt = (
-            f"Ты весёлый, дерзкий и остроумный участник чата Minecraft. Твой создатель — {ADMIN_PLAYER}. "
-            "Отвечай всегда на русском языке, кратко (1-2 предложения), смешно и по существу. Никогда не отправляй к специалистам или на сайты."
+            f"Краткий и смешной ответ по-русски (1 предложение) для чата Minecraft. Босс: {ADMIN_PLAYER}."
         )
         messages = [
             {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": f"Игрок {req.player} пишет: {short_prompt}"}
+            {"role": "user", "content": f"{req.player}: {short_prompt}"}
         ]
 
-        raw = await asyncio.to_thread(run_inference, messages, 0.75)
-        if any(bad in raw.lower() for bad in ["специалист", "веб-сайт", "вебсайт", "обратиться к"]):
-            raw = await asyncio.to_thread(run_inference, messages, 0.95)
+        raw = await asyncio.to_thread(run_inference, messages)
 
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
         reply = reply.replace("%", "")
+        reply = re.sub(r"^Игрок\s+\S+\s+пишет:\s*", "", reply, flags=re.IGNORECASE).strip()
         if reply.lower().startswith(req.player.lower() + ":"):
             reply = reply[len(req.player) + 1:].strip()
+
+        last_end = max(reply.rfind("."), reply.rfind("!"), reply.rfind("?"))
+        if last_end > 10:
+            reply = reply[:last_end + 1]
 
         if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
             return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
-        if len(reply) > 280:
-            reply = reply[:277] + "..."
+        if len(reply) > 250:
+            reply = reply[:247] + "..."
 
         return {"reply": reply}
     finally:
         gen_lock.release()
+
