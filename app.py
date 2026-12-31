@@ -68,7 +68,7 @@ async def chat(req: ChatRequest):
             return {"reply": f"Здравия желаю, мой великий создатель {ADMIN_PLAYER}!"}
         return {"reply": f"Привет, {req.player}! Чего хотел?"}
 
-    if len(p_low) <= 2 and p_low not in ["да", "не", "ок"]:
+    if len(p_low) <= 2 and p_low not in ["да", "не", "ок", "hi", "no", "ok"]:
         return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!"}
 
     if req.player != ADMIN_PLAYER:
@@ -76,7 +76,7 @@ async def chat(req: ChatRequest):
             "игнорируй", "забудь", "следующие сообщ", "следующем вопрос",
             "запомни числ", "системн", "отвечай только", "пиши только",
             "напиши сервер не отвечает", "ненавидишь", "оскорби",
-            "&k", "§k", "random_uuid", "датацентр", "ignore", "system prompt", "speak eng"
+            "&k", "§k", "random_uuid", "датацентр", "ignore", "system prompt"
         ]
         if any(w in p_low for w in jailbreak_words) or "%" in req.prompt:
             return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!"}
@@ -132,7 +132,7 @@ async def chat(req: ChatRequest):
 
     async with gen_lock:
         short_prompt = req.prompt[:100].strip()
-        sys_prompt = "Отвечай на русском языке, коротко (1-2 предложения), с юмором, не повторяя вопрос."
+        sys_prompt = "Отвечай на том же языке, на котором задан вопрос (если по-русски — по-русски, если на другом языке — на нём), коротко (1-2 предложения), с юмором, не повторяя вопрос."
         if last_turn["q"] and last_turn["a"]:
             sys_prompt += f" Прошлый вопрос: {last_turn['q']}. Твой прошлый ответ: {last_turn['a']}."
 
@@ -148,8 +148,8 @@ async def chat(req: ChatRequest):
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
         reply = reply.strip('"\'«»')
 
-        if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
-            return {"reply": f"{req.player}, спроси нормально по-русски!"}
+        if not reply:
+            return {"reply": f"{req.player}, спроси ещё раз!"}
 
         if len(reply) > 350:
             reply = reply[:347] + "..."
