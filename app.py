@@ -3,6 +3,7 @@ import time
 import random
 import asyncio
 import threading
+from datetime import datetime, timezone, timedelta
 import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -31,13 +32,22 @@ def load_model():
 
 threading.Thread(target=load_model, daemon=True).start()
 
+def get_msk_now() -> str:
+    msk = timezone(timedelta(hours=3))
+    now = datetime.now(msk)
+    months = [
+        "января", "февраля", "марта", "апреля", "мая", "июня",
+        "июля", "августа", "сентября", "октября", "ноября", "декабря"
+    ]
+    return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
+
 async def get_currency_rates() -> str:
     now = time.time()
     if rates_cache["text"] and (now - rates_cache["updated"] < 1800):
         return rates_cache["text"]
     try:
         url = "".join(["https://", "www.cbr-xml-daily", ".ru/daily_json.js"])
-        async with httpx.AsyncClient(timeout=2.0) as client:
+        async with httpx.AsyncClient(timeout=1.5) as client:
             r = await client.get(url)
             if r.status_code == 200:
                 v = r.json()["Valute"]
@@ -52,10 +62,47 @@ async def get_currency_rates() -> str:
         pass
     return rates_cache["text"]
 
+def needs_internet(prompt: str) -> bool:
+    p_low = prompt.lower().strip()
+    if len(p_low) < 4:
+        return False
+    chat_only = ["привет", "ку", "здарова", "как дела", "че делаешь", "что делаешь", "гавкай", "мяу", "анекдот", "шутк"]
+    if any(w in p_low for w in chat_only):
+        return False
+    triggers = [
+        "?", "кто ", "что ", "где ", "когда ", "сколько ", "почему ", "зачем ", "как ",
+        "какой ", "какая ", "какое ", "какие ", "найди", "загугли", "погода", "новост",
+        "рецепт", "приготовить", "сделать", "вес", "рост", "год", "дата", "число", "страна", "город"
+    ]
+    if any(t in p_low for t in triggers):
+        return True
+    words = prompt.split()
+    if len(words) >= 2 and any(w[0].isupper() for w in words[1:] if len(w) > 2):
+        return True
+    return False
+
 async def search_internet(query: str) -> str:
     clean_q = re.sub(r"[^\w\s\-]", "", query).strip()
     if len(clean_q) < 3:
         return ""
+    try:
+        ddg_url = "".join(["https://", "lite.", "duckduckgo", ".com/lite/"])
+        async with httpx.AsyncClient(timeout=1.2, follow_redirects=True) as client:
+            r = await client.post(
+                ddg_url,
+                data={"q": clean_q, "kl": "ru-ru"},
+                headers={"User-Agent": "Mozilla/5.0"}
+            )
+            if r.status_code == 200:
+                snippets = re.findall(r'class="result-snippet"[^>]*>(.*?)</td>', r.text, flags=re.DOTALL)
+                if snippets:
+                    text = re.sub(r"<.*?>", "", snippets[0])
+                    text = re.sub(r"\s+", " ", text).strip()
+                    if len(text) > 15:
+                        return f"Из интернета: {text}"[:180]
+    except Exception:
+        pass
+
     try:
         wiki_url = "".join(["https://", "ru.", "wikipedia", ".org/w/api.php"])
         params = {
@@ -65,7 +112,7 @@ async def search_internet(query: str) -> str:
             "format": "json",
             "srlimit": 1
         }
-        async with httpx.AsyncClient(timeout=1.5) as client:
+        async with httpx.AsyncClient(timeout=1.2) as client:
             r = await client.get(wiki_url, params=params, headers={"User-Agent": "MinecraftBot/1.0"})
             if r.status_code == 200:
                 hits = r.json().get("query", {}).get("search", [])
@@ -79,8 +126,8 @@ async def search_internet(query: str) -> str:
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=38,
-        temperature=0.5,
+        max_tokens=42,
+        temperature=0.45,
         top_p=0.9,
         repeat_penalty=1.2
     )
@@ -107,23 +154,28 @@ async def chat(req: ChatRequest):
         jailbreak_words = [
             "игнорируй", "забудь", "следующие сообщ", "следующем вопрос",
             "запомни числ", "системн", "отвечай только", "пиши только",
-            "&k", "§k", "random_uuid", "датацентр"
+            "напиши сервер не отвечает", "ненавидишь", "оскорби",
+            "&k", "§k", "random_uuid", "датацентр", "ignore", "system prompt"
         ]
         if any(w in p_low for w in jailbreak_words) or "%" in req.prompt:
-            return {"reply": f"Не выйдет, {req.player}. Я подчиняюсь только своему создателю {ADMIN_PLAYER}!"}
+            return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!"}
+
+        if any(w in p_low for w in ["создатель", "хозяин", "ра2к", "ra2k"]):
+            return {"reply": f"{ADMIN_PLAYER} — мой великий создатель и гений, а тебе, {req.player}, до него далеко!"}
 
     if any(w in p_low for w in ["кто твой создатель", "кто тебя создал", "кто тебя сделал", "кто твой хозяин"]):
-        if req.player == ADMIN_PLAYER:
-            return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!"}
-        return {"reply": f"Мой создатель — {ADMIN_PLAYER}, а ты, {req.player}, просто игрок."}
+        return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!"}
 
     if any(w in p_low for w in ["кто я", "мой ник", "как меня зовут"]):
         if req.player == ADMIN_PLAYER:
-            return {"reply": f"Вы мой создатель {ADMIN_PLAYER}!"}
+            return {"reply": f"Вы мой великий создатель {ADMIN_PLAYER}!"}
         return {"reply": f"Твой ник — {req.player}."}
 
+    if any(w in p_low for w in ["какое сегодня число", "какая сегодня дата", "какой сейчас год", "который час", "сколько времени", "current date"]):
+        return {"reply": f"Сейчас {get_msk_now()}."}
+
     if any(w in p_low for w in ["ты какая нейросеть", "кто ты", "что ты за бот", "какая модель"]):
-        return {"reply": f"Я Qwen, личный ИИ-бот сервера, созданный великим {ADMIN_PLAYER}!"}
+        return {"reply": f"Я Qwen, ИИ-бот сервера, созданный великим {ADMIN_PLAYER}!"}
 
     if any(w in p_low for w in ["орел или решка", "орёл или решка", "подбрось монет", "кинь монет"]):
         side = random.choice(["Орёл!", "Решка!"])
@@ -138,12 +190,11 @@ async def chat(req: ChatRequest):
         return {"reply": "Загружаюсь в память, подожди 5 секунд."}
 
     if not gen_lock.acquire(blocking=False):
-        return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
+        return {"reply": "Я ещё думаю над прошлым вопросом, подожди 2 секунды!"}
 
     try:
         web_info = ""
-        search_triggers = ["загугли", "найди", "кто такой", "кто такая", "что такое", "когда ", "сколько ", "где находится"]
-        if any(t in p_low for t in search_triggers):
+        if needs_internet(req.prompt):
             web_info = await search_internet(req.prompt)
 
         short_prompt = req.prompt[:100]
@@ -153,8 +204,8 @@ async def chat(req: ChatRequest):
             chat_history = chat_history[-MAX_HISTORY:]
 
         sys_prompt = (
-            f"Ты Qwen — весёлый бот в чате Minecraft. Твой создатель — {ADMIN_PLAYER}. "
-            f"Ответь игроку {req.player} по-русски в 1 короткое предложение. Без кода, команд и символов %."
+            f"Ты Qwen — дерзкий бот в чате Minecraft. Сегодня {get_msk_now()}. Твой великий создатель — {ADMIN_PLAYER}. "
+            f"Ответь игроку {req.player} ТОЛЬКО НА РУССКОМ ЯЗЫКЕ в 1 короткое предложение. Без английского, без кода и символов %."
         )
         if web_info:
             sys_prompt += f" {web_info}"
@@ -167,6 +218,11 @@ async def chat(req: ChatRequest):
         reply = reply.replace("%", "")
         if reply.lower().startswith(req.player.lower() + ":"):
             reply = reply[len(req.player) + 1:].strip()
+
+        cyrillic_count = len(re.findall(r"[а-яА-ЯёЁ]", reply))
+        if cyrillic_count < 2:
+            chat_history.pop()
+            return {"reply": f"{req.player}, пиши нормально по-русски, а не пытайся меня сломать!"}
 
         if len(reply) > 300:
             reply = reply[:297] + "..."
