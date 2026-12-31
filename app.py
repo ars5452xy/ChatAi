@@ -10,8 +10,7 @@ from llama_cpp import Llama
 app = FastAPI()
 llm = None
 gen_lock = asyncio.Lock()
-chat_history = []
-MAX_HISTORY = 6
+last_turn = {"q": "", "a": ""}
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
@@ -41,9 +40,9 @@ def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
         max_tokens=55,
-        temperature=0.6,
+        temperature=0.65,
         top_p=0.9,
-        repeat_penalty=1.18
+        repeat_penalty=1.35
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -57,11 +56,11 @@ def health():
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
-    global chat_history
+    global last_turn
     p_low = req.prompt.lower().strip()
 
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
-        chat_history.clear()
+        last_turn = {"q": "", "a": ""}
         return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!"}
 
     if p_low in ["пр", "прив", "привет", "ку", "здарова", "дарова", "хай"]:
@@ -133,31 +132,28 @@ async def chat(req: ChatRequest):
 
     async with gen_lock:
         short_prompt = req.prompt[:100].strip()
-        chat_history.append({"role": "user", "content": short_prompt})
-        if len(chat_history) > MAX_HISTORY:
-            chat_history = chat_history[-MAX_HISTORY:]
+        sys_prompt = "Отвечай на русском языке, коротко (1-2 предложения), с юмором, не повторяя вопрос."
+        if last_turn["q"] and last_turn["a"]:
+            sys_prompt += f" Прошлый вопрос: {last_turn['q']}. Твой прошлый ответ: {last_turn['a']}."
 
         messages = [
-            {"role": "system", "content": "Отвечай на русском языке, коротко (1-2 предложения), с юмором."}
-        ] + chat_history
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": short_prompt}
+        ]
 
         raw = await asyncio.to_thread(run_inference, messages)
 
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", raw).strip()
         reply = reply.replace("%", "")
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
+        reply = reply.strip('"\'«»')
 
         if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
-            chat_history.pop()
             return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
         if len(reply) > 350:
             reply = reply[:347] + "..."
 
-        last_assistant = next((m["content"] for m in reversed(chat_history) if m["role"] == "assistant"), "")
-        if reply != last_assistant:
-            chat_history.append({"role": "assistant", "content": reply[:90]})
-            if len(chat_history) > MAX_HISTORY:
-                chat_history = chat_history[-MAX_HISTORY:]
+        last_turn = {"q": short_prompt[:60], "a": reply[:60]}
 
         return {"reply": reply}
