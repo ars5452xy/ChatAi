@@ -16,7 +16,7 @@ def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=384,
+        n_ctx=512,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
@@ -38,7 +38,7 @@ def get_msk_now() -> str:
 def run_inference(messages: list, temp: float = 0.55) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=36,
+        max_tokens=90,
         temperature=temp,
         top_p=0.9,
         repeat_penalty=1.25
@@ -128,9 +128,9 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        short_prompt = req.prompt[:90].strip()
+        short_prompt = req.prompt[:160].strip()
         messages = [
-            {"role": "system", "content": "Отвечай на русском языке, кратко (1 предложение), с юмором."},
+            {"role": "system", "content": "Отвечай на русском языке, в 1-2 предложения, с юмором."},
             {"role": "user", "content": "Как дела, бот?"},
             {"role": "assistant", "content": "Отлично, копаю алмазы в чате и слежу за порядком!"},
             {"role": "user", "content": short_prompt}
@@ -146,14 +146,14 @@ async def chat(req: ChatRequest):
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
 
         last_end = max(reply.rfind("."), reply.rfind("!"), reply.rfind("?"))
-        if last_end > 10:
+        if last_end > 15:
             reply = reply[:last_end + 1]
 
         if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
             return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
-        if len(reply) > 250:
-            reply = reply[:247] + "..."
+        if len(reply) > 400:
+            reply = reply[:397] + "..."
 
         return {"reply": reply}
     finally:
