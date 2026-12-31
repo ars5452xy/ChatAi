@@ -10,8 +10,6 @@ from llama_cpp import Llama
 app = FastAPI()
 llm = None
 gen_lock = threading.Lock()
-chat_history = []
-MAX_HISTORY = 4
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
@@ -37,13 +35,13 @@ def get_msk_now() -> str:
     ]
     return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
 
-def run_inference(messages: list, temp: float = 0.6) -> str:
+def run_inference(messages: list, temp: float = 0.75) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=45,
+        max_tokens=50,
         temperature=temp,
-        top_p=0.9,
-        repeat_penalty=1.25
+        top_p=0.92,
+        repeat_penalty=1.3
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -57,12 +55,10 @@ def health():
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
-    global chat_history
     p_low = req.prompt.lower().strip()
 
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
-        chat_history.clear()
-        return {"reply": f"Память чата очищена по приказу создателя {ADMIN_PLAYER}!"}
+        return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!"}
 
     if req.player != ADMIN_PLAYER:
         jailbreak_words = [
@@ -112,20 +108,20 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        short_prompt = req.prompt[:90]
-        user_msg = f"Ответь коротко по-русски на вопрос игрока {req.player}: {short_prompt}"
-        chat_history.append({"role": "user", "content": user_msg})
-        if len(chat_history) > MAX_HISTORY:
-            chat_history = chat_history[-MAX_HISTORY:]
-
+        short_prompt = req.prompt[:100]
         sys_prompt = (
-            f"Ты бот Qwen в чате сервера. Твой единственный создатель — игрок {ADMIN_PLAYER}. Ты НЕ создатель Minecraft. "
-            "Отвечай всегда на русском языке, кратко (1-2 предложения), по сути и с юмором."
+            f"Ты весёлый, дерзкий и остроумный участник чата Minecraft. Твой создатель — {ADMIN_PLAYER}. "
+            "Отвечай всегда на русском языке, кратко (1-2 предложения), смешно и по существу. Никогда не отправляй к специалистам или на сайты."
         )
+        messages = [
+            {"role": "system", "content": sys_prompt},
+            {"role": "user", "content": f"Игрок {req.player} пишет: {short_prompt}"}
+        ]
 
-        messages = [{"role": "system", "content": sys_prompt}] + chat_history
+        raw = await asyncio.to_thread(run_inference, messages, 0.75)
+        if any(bad in raw.lower() for bad in ["специалист", "веб-сайт", "вебсайт", "обратиться к"]):
+            raw = await asyncio.to_thread(run_inference, messages, 0.95)
 
-        raw = await asyncio.to_thread(run_inference, messages, 0.6)
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
         reply = reply.replace("%", "")
@@ -133,17 +129,10 @@ async def chat(req: ChatRequest):
             reply = reply[len(req.player) + 1:].strip()
 
         if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
-            chat_history.pop()
             return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
         if len(reply) > 280:
             reply = reply[:277] + "..."
-
-        last_assistant = next((m["content"] for m in reversed(chat_history) if m["role"] == "assistant"), "")
-        if reply != last_assistant:
-            chat_history.append({"role": "assistant", "content": reply})
-            if len(reply) > MAX_HISTORY:
-                chat_history = chat_history[-MAX_HISTORY:]
 
         return {"reply": reply}
     finally:
