@@ -38,10 +38,10 @@ def get_msk_now() -> str:
 def run_inference(messages: list) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=32,
-        temperature=0.65,
+        max_tokens=36,
+        temperature=0.45,
         top_p=0.9,
-        repeat_penalty=1.2
+        repeat_penalty=1.18
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -128,21 +128,18 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        short_prompt = req.prompt[:85]
-        sys_prompt = (
-            f"Ты весёлый и дерзкий бот в чате игры. Отвечай по-русски, коротко (1 предложение) и с юмором."
-        )
+        short_prompt = req.prompt[:90].strip()
+        sys_prompt = "Отвечай на русском языке, кратко (1 предложение), с юмором, от первого лица, без кавычек и без повтора вопроса."
         messages = [
             {"role": "system", "content": sys_prompt},
-            {"role": "user", "content": f"{req.player} пишет: {short_prompt}"}
+            {"role": "user", "content": short_prompt}
         ]
 
         raw = await asyncio.to_thread(run_inference, messages)
 
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
-        reply = reply.replace("%", "")
-        reply = re.sub(r"^Игрок\s+\S+\s+пишет:\s*", "", reply, flags=re.IGNORECASE).strip()
+        reply = reply.replace("%", "").strip('"\'«»')
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
 
         last_end = max(reply.rfind("."), reply.rfind("!"), reply.rfind("?"))
