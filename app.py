@@ -11,14 +11,14 @@ app = FastAPI()
 llm = None
 gen_lock = threading.Lock()
 chat_history = []
-MAX_HISTORY = 2
+MAX_HISTORY = 4
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=384,
+        n_ctx=512,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
@@ -37,11 +37,11 @@ def get_msk_now() -> str:
     ]
     return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
 
-def run_inference(messages: list) -> str:
+def run_inference(messages: list, temp: float = 0.5) -> str:
     out = llm.create_chat_completion(
         messages=messages,
-        max_tokens=28,
-        temperature=0.4,
+        max_tokens=45,
+        temperature=temp,
         top_p=0.9,
         repeat_penalty=1.2
     )
@@ -102,37 +102,38 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        short_prompt = req.prompt[:80]
-        user_msg = f"{req.player}: {short_prompt}"
+        short_prompt = req.prompt[:90]
+        user_msg = f"Ответь коротко по-русски на вопрос игрока {req.player}: {short_prompt}"
         chat_history.append({"role": "user", "content": user_msg})
         if len(chat_history) > MAX_HISTORY:
             chat_history = chat_history[-MAX_HISTORY:]
 
         sys_prompt = (
-            f"Ты Qwen — дерзкий бот в чате Minecraft. Создатель: {ADMIN_PLAYER}. "
-            f"Ответь игроку {req.player} ТОЛЬКО НА РУССКОМ, 1 короткое предложение."
+            f"Ты весёлый помощник в чате Minecraft. Твой создатель — {ADMIN_PLAYER}. "
+            "Отвечай всегда на русском языке, кратко (1-2 предложения), по сути и с юмором."
         )
 
         messages = [{"role": "system", "content": sys_prompt}] + chat_history
 
-        raw = await asyncio.to_thread(run_inference, messages)
+        raw = await asyncio.to_thread(run_inference, messages, 0.5)
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
         reply = reply.replace("%", "")
         if reply.lower().startswith(req.player.lower() + ":"):
             reply = reply[len(req.player) + 1:].strip()
 
-        cyrillic_count = len(re.findall(r"[а-яА-ЯёЁ]", reply))
-        if cyrillic_count < 2:
+        if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
             chat_history.pop()
-            return {"reply": f"{req.player}, пиши нормально по-русски!"}
+            return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
-        if len(reply) > 250:
-            reply = reply[:247] + "..."
+        if len(reply) > 280:
+            reply = reply[:277] + "..."
 
-        chat_history.append({"role": "assistant", "content": reply})
-        if len(reply) > MAX_HISTORY:
-            chat_history = chat_history[-MAX_HISTORY:]
+        last_assistant = next((m["content"] for m in reversed(chat_history) if m["role"] == "assistant"), "")
+        if reply != last_assistant:
+            chat_history.append({"role": "assistant", "content": reply})
+            if len(reply) > MAX_HISTORY:
+                chat_history = chat_history[-MAX_HISTORY:]
 
         return {"reply": reply}
     finally:
