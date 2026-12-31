@@ -35,13 +35,13 @@ def get_msk_now() -> str:
     ]
     return f"{now.day} {months[now.month - 1]} {now.year} года, время {now.strftime('%H:%M')} МСК"
 
-def run_inference(messages: list) -> str:
+def run_inference(messages: list, temp: float = 0.55) -> str:
     out = llm.create_chat_completion(
         messages=messages,
         max_tokens=36,
-        temperature=0.45,
+        temperature=temp,
         top_p=0.9,
-        repeat_penalty=1.18
+        repeat_penalty=1.25
     )
     return out["choices"][0]["message"]["content"].strip()
 
@@ -129,13 +129,16 @@ async def chat(req: ChatRequest):
 
     try:
         short_prompt = req.prompt[:90].strip()
-        sys_prompt = "Отвечай на русском языке, кратко (1 предложение), с юмором, от первого лица, без кавычек и без повтора вопроса."
         messages = [
-            {"role": "system", "content": sys_prompt},
+            {"role": "system", "content": "Отвечай на русском языке, кратко (1 предложение), с юмором."},
+            {"role": "user", "content": "Как дела, бот?"},
+            {"role": "assistant", "content": "Отлично, копаю алмазы в чате и слежу за порядком!"},
             {"role": "user", "content": short_prompt}
         ]
 
-        raw = await asyncio.to_thread(run_inference, messages)
+        raw = await asyncio.to_thread(run_inference, messages, 0.55)
+        if p_low.strip("?!. ") in raw.lower():
+            raw = await asyncio.to_thread(run_inference, messages, 0.8)
 
         reply = re.sub(r"```.*?```", "[код вырезан]", raw, flags=re.DOTALL).strip()
         reply = re.sub(r"[&§][0-9a-fk-orA-FK-OR]", "", reply)
