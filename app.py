@@ -1,4 +1,3 @@
-
 import re
 import random
 import asyncio
@@ -11,13 +10,15 @@ from llama_cpp import Llama
 app = FastAPI()
 llm = None
 gen_lock = threading.Lock()
+chat_history = []
+MAX_HISTORY = 20
 ADMIN_PLAYER = "_ra2k0a1k2_"
 
 def load_model():
     global llm
     llm = Llama(
         model_path="/app/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-        n_ctx=384,
+        n_ctx=1024,
         n_batch=64,
         n_threads=1,
         use_mmap=True,
@@ -56,9 +57,11 @@ def health():
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
+    global chat_history
     p_low = req.prompt.lower().strip()
 
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
+        chat_history.clear()
         return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!"}
 
     if p_low in ["пр", "прив", "привет", "ку", "здарова", "дарова", "хай"]:
@@ -129,11 +132,14 @@ async def chat(req: ChatRequest):
         return {"reply": "Я ещё думаю над прошлым вопросом, подожди пару секунд!"}
 
     try:
-        short_prompt = req.prompt[:120].strip()
+        short_prompt = req.prompt[:110].strip()
+        chat_history.append({"role": "user", "content": short_prompt})
+        if len(chat_history) > MAX_HISTORY:
+            chat_history = chat_history[-MAX_HISTORY:]
+
         messages = [
-            {"role": "system", "content": "Отвечай на русском языке, коротко (1-2 предложения), с юмором."},
-            {"role": "user", "content": short_prompt}
-        ]
+            {"role": "system", "content": "Отвечай на русском языке, коротко (1-2 предложения), с юмором."}
+        ] + chat_history
 
         raw = await asyncio.to_thread(run_inference, messages)
 
@@ -145,10 +151,17 @@ async def chat(req: ChatRequest):
         reply = re.sub(r"^_?[a-zA-Z0-9_]+:\s*", "", reply).strip()
 
         if len(re.findall(r"[а-яА-ЯёЁ]", reply)) == 0 and len(re.findall(r"[0-9]", reply)) == 0:
+            chat_history.pop()
             return {"reply": f"{req.player}, спроси нормально по-русски!"}
 
         if len(reply) > 350:
             reply = reply[:347] + "..."
+
+        last_assistant = next((m["content"] for m in reversed(chat_history) if m["role"] == "assistant"), "")
+        if reply != last_assistant:
+            chat_history.append({"role": "assistant", "content": reply[:110]})
+            if len(chat_history) > MAX_HISTORY:
+                chat_history = chat_history[-MAX_HISTORY:]
 
         return {"reply": reply}
     finally:
