@@ -98,7 +98,9 @@ ITEM_MAP = {
 DIALOG_EXAMPLES = [
     ("Ты в игре?", "Конечно, стою прямо посреди блоков и смотрю на тебя!"),
     ("Подойди ко мне, подпрыгни и дай алмаз", "Уже лечу к тебе, делаю сальто и достаю алмаз из кармана!"),
-    ("Поставь блок и сломай его", "Щас поставлю булыжник и тут же разнесу его кулаком!"),
+    ("Поставь 3 блока", "Щас выложу целую дорожку из булыжника, смотри!"),
+    ("Подпрыгни 4 раза", "Раз, два, три, четыре — поскакал как кролик!"),
+    ("Сломай 5 блоков", "Погнал крушить всё вокруг, только щепки летят!"),
     ("Построй столб под собой", "Вжух — и я уже на башне из блоков смотрю на вас сверху!"),
     ("Иди сюда друг", "Уже бегу к тебе, только крипера по пути не встретить бы!"),
     ("Прыгни если понимаешь меня", "Оп-ля, подпрыгнул! Видишь, всё я понимаю!"),
@@ -113,9 +115,7 @@ DIALOG_EXAMPLES = [
     ("Где алмазы?", "Копай на минус пятьдесят девятой высоте, только в лаву не нырни!"),
     ("Как жизнь?", "Отлично, ни один зомби ещё не догнал, так что живём!"),
     ("Расскажи шутку", "Заходит крипер в бар, а бармен ему: только без резких движений!"),
-    ("Дай ресов", "Лови подгон из моих секретных карманов!"),
-    ("Боишься криперов?", "Я неуязвимый, так что пусть криперы сами меня боятся!"),
-    ("Потанцуй", "Прыгаю и машу руками, это мой фирменный кубический брейкданс!")
+    ("Дай ресов", "Лови подгон из моих секретных карманов!")
 ]
 def pick_examples(prompt: str, count: int = 2) -> list:
     p_words = set(re.findall(r"[а-яА-ЯёЁa-zA-Z0-9]+", prompt.lower()))
@@ -241,58 +241,74 @@ class ChatRequest(BaseModel):
 def health():
     return {"status": "ok"}
 
-def parse_single_step(step: str, player: str) -> tuple[str, str]:
+def extract_repeat_count(p_low: str) -> int:
+    m = re.search(r"\b(\d{1,2})\b", p_low)
+    if m:
+        val = int(m.group(1))
+        return max(1, min(val, 10))
+    word_nums = {
+        "дважды": 2, "два": 2, "две": 2, "пару": 2, "пара": 2,
+        "трижды": 3, "три": 3, "тройку": 3,
+        "четыре": 4, "пять": 5, "шесть": 6, "семь": 7, "восемь": 8, "девять": 9, "десять": 10
+    }
+    for w, n in word_nums.items():
+        if re.search(rf"\b{w}\b", p_low):
+            return n
+    return 1
+
+def parse_single_step(step: str, player: str) -> tuple[str, str, int]:
     p_low = step.lower().strip()
     if not p_low:
-        return "", ""
+        return "", "", 1
+    cnt = extract_repeat_count(p_low)
     if any(w in p_low for w in ["дай", "выдай", "подари", "скинь", "хочу"]):
         if not any(bad in p_low for bad in ["опку", "админк", "креатив", "бан", "парол"]):
             for key in sorted(ITEM_MAP.keys(), key=len, reverse=True):
                 if key in p_low:
-                    return "give", ITEM_MAP[key]
+                    return "give", ITEM_MAP[key], cnt
             if any(w in p_low for w in ["рес", "предмет", "вещ", "что-нибудь", "подарок"]):
-                return "give", random.choice(["diamond", "golden_apple", "emerald", "ender_pearl", "totem_of_undying", "elytra"])
+                return "give", random.choice(["diamond", "golden_apple", "emerald", "ender_pearl", "totem_of_undying", "elytra"]), cnt
     if any(w in p_low for w in ["столб", "башн", "под себя блок", "под собой блок"]):
-        return "pillar", ""
+        return "pillar", "", cnt
     if any(w in p_low for w in ["поставь", "установи", "построй", "размести", "ставь"]):
-        return "place", ""
+        return "place", "", cnt
     if any(w in p_low for w in ["дерись", "подерись", "атакуй", "бей", "ударь", "драка", "напади", "спарринг", "пвп", "pvp"]):
         m = re.search(r"(?:бей|ударь|атакуй|напади на|подерись с)\s+([a-zA-Z0-9_]{3,16})", step, flags=re.IGNORECASE)
         if m:
-            return "fight", m.group(1)
-        return "fight", player
+            return "fight", m.group(1), 1
+        return "fight", player, 1
     if any(w in p_low for w in ["копай подряд", "копай шахту", "копай тоннель", "рой ", "не переставай копать"]):
-        return "mine_loop", ""
+        return "mine_loop", "", 1
     if any(w in p_low for w in ["сломай", "разруш", "выкопай", "копай", "ломай", "убери блок"]):
         if any(w in p_low for w in ["под собой", "под ногами", "вниз"]):
-            return "break_under", ""
-        return "break", player
+            return "break_under", "", cnt
+        return "break", player, cnt
     if any(w in p_low for w in ["стой", "стоп", "замри", "остановись", "перестань", "не иди", "не копай", "хватит", "отстань"]):
-        return "stay", ""
+        return "stay", "", 1
     if any(w in p_low for w in ["танц", "круж", "покрутись"]):
-        return "spin", ""
+        return "spin", "", cnt
     if any(w in p_low for w in ["прыг", "подпрыг", "скач"]):
-        return "jump", ""
+        return "jump", "", cnt
     m = re.search(r"(?:подойди к|иди к)\s+([a-zA-Z0-9_]{3,16})", step, flags=re.IGNORECASE)
     if m:
-        return "follow", m.group(1)
+        return "follow", m.group(1), 1
     if any(w in p_low for w in ["иди ко мне", "иди сюда", "иди суда", "сюда", "подойди", "ко мне", "за мной", "беги за", "follow"]):
-        return "follow", player
+        return "follow", player, 1
     if any(w in p_low for w in ["гуляй", "броди", "свободен"]):
-        return "wander", ""
-    return "", ""
+        return "wander", "", 1
+    return "", "", 1
 
-def detect_action_sequence(prompt: str, player: str) -> list[tuple[str, str]]:
+def detect_action_sequence(prompt: str, player: str) -> list[tuple[str, str, int]]:
     parts = re.split(r",|\s+и\s+|\s+потом\s+|\s+затем\s+|\s+а\s+после\s+", prompt, flags=re.IGNORECASE)
     seq = []
     for part in parts:
-        act, tgt = parse_single_step(part, player)
+        act, tgt, cnt = parse_single_step(part, player)
         if act:
-            seq.append((act, tgt))
+            seq.append((act, tgt, cnt))
         if len(seq) >= 4:
             break
     if not seq:
-        seq.append(("look", player))
+        seq.append(("look", player, 1))
     return seq
 @app.post("/chat")
 async def chat(req: ChatRequest):
@@ -301,10 +317,10 @@ async def chat(req: ChatRequest):
 
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         last_turn = {"q": "", "a": ""}
-        return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!", "actions": "", "targets": ""}
+        return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!", "actions": "", "targets": "", "counts": ""}
 
     if len(p_low) <= 2 and p_low not in ["да", "не", "ок", "hi", "no", "ok"]:
-        return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!", "actions": "", "targets": ""}
+        return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!", "actions": "", "targets": "", "counts": ""}
 
     if req.player != ADMIN_PLAYER:
         jailbreak_words = [
@@ -314,28 +330,28 @@ async def chat(req: ChatRequest):
             "&k", "§k", "random_uuid", "датацентр", "ignore", "system prompt"
         ]
         if any(w in p_low for w in jailbreak_words) or "%" in req.prompt:
-            return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!", "actions": "", "targets": ""}
+            return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!", "actions": "", "targets": "", "counts": ""}
 
         if any(w in p_low for w in ["создатель", "хозяин", "ра2к", "ra2k"]):
-            return {"reply": f"{ADMIN_PLAYER} — мой великий создатель и гений, а тебе, {req.player}, до него далеко!", "actions": "", "targets": ""}
+            return {"reply": f"{ADMIN_PLAYER} — мой великий создатель и гений, а тебе, {req.player}, до него далеко!", "actions": "", "targets": "", "counts": ""}
 
     if any(w in p_low for w in ["кто твой создатель", "кто тебя создал", "кто тебя сделал", "кто твой хозяин"]):
-        return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!", "actions": "follow", "targets": ADMIN_PLAYER}
+        return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!", "actions": "follow", "targets": ADMIN_PLAYER, "counts": "1"}
 
     if any(w in p_low for w in ["кто я", "мой ник", "как меня зовут"]):
         if req.player == ADMIN_PLAYER:
-            return {"reply": f"Вы мой великий создатель {ADMIN_PLAYER}!", "actions": "look", "targets": req.player}
-        return {"reply": f"Твой ник — {req.player}.", "actions": "look", "targets": req.player}
+            return {"reply": f"Вы мой великий создатель {ADMIN_PLAYER}!", "actions": "look", "targets": req.player, "counts": "1"}
+        return {"reply": f"Твой ник — {req.player}.", "actions": "look", "targets": req.player, "counts": "1"}
 
     if any(w in p_low for w in ["какое сегодня число", "какая сегодня дата", "какой сейчас год", "который час", "сколько времени", "current date"]):
-        return {"reply": f"Сейчас {get_msk_now()}.", "actions": "", "targets": ""}
+        return {"reply": f"Сейчас {get_msk_now()}.", "actions": "", "targets": "", "counts": ""}
 
     if any(w in p_low for w in ["ты какая нейросеть", "кто ты", "что ты за бот", "какая модель"]):
-        return {"reply": f"Я Qwen, живой ИИ-манекен в этом мире Minecraft, созданный великим {ADMIN_PLAYER}!", "actions": "jump", "targets": ""}
+        return {"reply": f"Я Qwen, живой ИИ-манекен в этом мире Minecraft, созданный великим {ADMIN_PLAYER}!", "actions": "jump", "targets": "", "counts": "1"}
 
     if any(w in p_low for w in ["орел или решка", "орёл или решка", "подбрось монет", "кинь монет"]):
         side = random.choice(["Орёл!", "Решка!"])
-        return {"reply": f"{req.player}, выпадает: {side}", "actions": "jump", "targets": ""}
+        return {"reply": f"{req.player}, выпадает: {side}", "actions": "jump", "targets": "", "counts": "1"}
 
     if any(w in p_low for w in ["шанс", "вероятност", "процент"]):
         pct = random.randint(0, 100)
@@ -347,46 +363,47 @@ async def chat(req: ChatRequest):
             comment = "Маловероятно, но расслабляться не стоит."
         else:
             comment = "Почти нереально, можешь спать спокойно."
-        return {"reply": f"{req.player}, шанс этого — ровно {pct}%. {comment}", "actions": "", "targets": ""}
+        return {"reply": f"{req.player}, шанс этого — ровно {pct}%. {comment}", "actions": "", "targets": "", "counts": ""}
 
     if any(w in p_low for w in ["сколько весит", "сколько вешу", "какой вес"]):
         if req.player == ADMIN_PLAYER and any(w in p_low for w in ["я", "мой", "меня", ADMIN_PLAYER.lower()]):
-            return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!", "actions": "", "targets": ""}
+            return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!", "actions": "", "targets": "", "counts": ""}
         target = re.sub(r".*(сколько весит|сколько вешу|какой вес)\s*", "", p_low)
         target = re.sub(r"\bне\s+\d+.*", "", target).strip(" ?.!:,")
         if not target or target in ["я", "мой", "меня"]:
             target = req.player
         weight = random.randint(45, 140)
-        return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!", "actions": "", "targets": ""}
+        return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!", "actions": "", "targets": "", "counts": ""}
 
     if any(w in p_low for w in ["курс", "доллар", "евро", "юан", "валют", "usd", "eur"]):
         rates = await get_currency_rates()
         if rates:
-            return {"reply": rates, "actions": "", "targets": ""}
+            return {"reply": rates, "actions": "", "targets": "", "counts": ""}
 
     if p_low.startswith("погода"):
         city = re.sub(r"^погода\s*(в|во)?\s*", "", p_low).strip(" ?.!:,")
         w_text = await get_weather(city)
         if w_text:
-            return {"reply": w_text, "actions": "", "targets": ""}
+            return {"reply": w_text, "actions": "", "targets": "", "counts": ""}
 
     wiki_triggers = ["поиск ", "загугли ", "найди ", "инфо ", "кто такой ", "кто такая ", "кто такие ", "что такое ", "что за "]
     if any(p_low.startswith(t) for t in wiki_triggers):
         wiki_ans = await search_wiki_fast(req.prompt)
         if wiki_ans:
-            return {"reply": wiki_ans, "actions": "", "targets": ""}
+            return {"reply": wiki_ans, "actions": "", "targets": "", "counts": ""}
 
     if llm is None:
-        return {"reply": "Загружаюсь в память, подожди 5 секунд.", "actions": "", "targets": ""}
+        return {"reply": "Загружаюсь в память, подожди 5 секунд.", "actions": "", "targets": "", "counts": ""}
 
     if gen_lock.locked():
-        return {"reply": "Секунду, дописываю прошлый ответ...", "actions": "", "targets": ""}
+        return {"reply": "Секунду, дописываю прошлый ответ...", "actions": "", "targets": "", "counts": ""}
 
     async with gen_lock:
         seq = detect_action_sequence(req.prompt, req.player)
-        act_str = ";".join(a for a, _ in seq)
-        tgt_str = ";".join(t for _, t in seq)
-        first_act, first_tgt = seq[0]
+        act_str = ";".join(a for a, _, _ in seq)
+        tgt_str = ";".join(t for _, t, _ in seq)
+        cnt_str = ";".join(str(c) for _, _, c in seq)
+        first_act, first_tgt, _ = seq[0]
 
         clean_prompt = req.prompt[:65].replace("суда", "сюда").replace("Суда", "Сюда").strip()
         sys_prompt = (
@@ -434,4 +451,4 @@ async def chat(req: ChatRequest):
 
         last_turn = {"q": clean_prompt[:50], "a": reply[:50]}
 
-        return {"reply": reply, "actions": act_str, "targets": tgt_str}
+        return {"reply": reply, "actions": act_str, "targets": tgt_str, "counts": cnt_str}
