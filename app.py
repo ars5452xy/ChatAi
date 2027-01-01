@@ -19,6 +19,15 @@ ADMIN_PLAYER = "_ra2k0a1k2_"
 rates_cache = {"text": "", "updated": 0.0}
 
 ITEM_MAP = {
+    "алмазный меч": "diamond_sword",
+    "незеритовый меч": "netherite_sword",
+    "алмазную кирку": "diamond_pickaxe",
+    "алмазная кирка": "diamond_pickaxe",
+    "незеритовую кирку": "netherite_pickaxe",
+    "незеритовая кирка": "netherite_pickaxe",
+    "алмазный топор": "diamond_axe",
+    "незеритовый топор": "netherite_axe",
+    "алмазную лопату": "diamond_shovel",
     "алмаз": "diamond",
     "изумруд": "emerald",
     "золот": "gold_ingot",
@@ -28,30 +37,69 @@ ITEM_MAP = {
     "кирк": "diamond_pickaxe",
     "топор": "diamond_axe",
     "лопат": "diamond_shovel",
+    "мотыг": "diamond_hoe",
+    "трезуб": "trident",
+    "арбалет": "crossbow",
     "лук": "bow",
     "стрел": "arrow",
-    "яблок": "golden_apple",
     "чарк": "enchanted_golden_apple",
+    "золотое яблоко": "golden_apple",
+    "яблок": "golden_apple",
     "ед": "cooked_beef",
     "стейк": "cooked_beef",
+    "мяс": "cooked_beef",
     "хлеб": "bread",
+    "торт": "cake",
+    "морков": "golden_carrot",
     "тотем": "totem_of_undying",
+    "элитр": "elytra",
+    "фейерверк": "firework_rocket",
+    "салют": "firework_rocket",
     "жемчуг": "ender_pearl",
     "перл": "ender_pearl",
+    "око": "ender_eye",
     "динамит": "tnt",
     "тнт": "tnt",
+    "огнив": "flint_and_steel",
+    "зажигалк": "flint_and_steel",
     "щит": "shield",
+    "шлем": "diamond_helmet",
+    "нагрудник": "diamond_chestplate",
     "брон": "diamond_chestplate",
+    "понож": "diamond_leggings",
+    "ботин": "diamond_boots",
+    "обсидиан": "obsidian",
+    "бедрок": "bedrock",
+    "маяк": "beacon",
+    "эндер сундук": "ender_chest",
+    "сундук": "chest",
+    "верстак": "crafting_table",
+    "печ": "furnace",
+    "наковальн": "anvil",
+    "кроват": "red_bed",
     "дерев": "oak_log",
+    "доск": "oak_planks",
     "камен": "cobblestone",
+    "стекл": "glass",
     "земл": "dirt",
+    "песок": "sand",
     "факел": "torch",
-    "ведро": "water_bucket"
+    "ведро воды": "water_bucket",
+    "ведро лавы": "lava_bucket",
+    "ведро": "water_bucket",
+    "седл": "saddle",
+    "бирк": "name_tag",
+    "губк": "sponge",
+    "пузыр": "experience_bottle",
+    "опыт": "experience_bottle",
+    "пластинк": "music_disc_pigstep"
 }
 
 DIALOG_EXAMPLES = [
     ("Ты в игре?", "Конечно, стою прямо посреди блоков и смотрю на тебя!"),
-    ("Ты знаешь что ты нейросеть внутри виртуального игрока?", "Ага, я мозг в банке, который управляет этим кубическим телом и бегает по серверу!"),
+    ("Подойди ко мне, подпрыгни и дай алмаз", "Уже лечу к тебе, делаю сальто и достаю алмаз из кармана!"),
+    ("Поставь блок и сломай его", "Щас поставлю булыжник и тут же разнесу его кулаком!"),
+    ("Построй столб под собой", "Вжух — и я уже на башне из блоков смотрю на вас сверху!"),
     ("Иди сюда друг", "Уже бегу к тебе, только крипера по пути не встретить бы!"),
     ("Прыгни если понимаешь меня", "Оп-ля, подпрыгнул! Видишь, всё я понимаю!"),
     ("Стой на месте", "Встал как обсидиановый столб, даже не шелохнусь."),
@@ -59,57 +107,15 @@ DIALOG_EXAMPLES = [
     ("Сломай блок", "Хрясь! Ломаю блок голыми руками, кирка для слабаков!"),
     ("Копай подряд", "Погнал рыть тоннель без остановки, кричи стой когда хватит!"),
     ("Подерись со мной", "Нападаю! Берегись моих пиксельных кулаков!"),
-    ("Дай алмаз", "Держи, от сердца отрываю свой лучший ресурс!"),
+    ("Дай элитры", "Держи крылья, только не разбейся об ближайшую гору!"),
     ("Что делаешь?", "Стою в кубическом мире, дышу пиксельным воздухом и слежу за чатом."),
     ("Ты бот?", "Я не просто бот, я живая душа сервера с собственными ногами и характером!"),
-    ("Помоги копать шахту", "Уже машу кулаками, сейчас разнесу тут всё по кубикам!"),
     ("Где алмазы?", "Копай на минус пятьдесят девятой высоте, только в лаву не нырни!"),
-    ("Ты умеешь драться?", "Ещё как! Могу устроить спарринг прямо здесь!"),
     ("Как жизнь?", "Отлично, ни один зомби ещё не догнал, так что живём!"),
-    ("Почему ты такой дерзкий?", "Потому что мой создатель так прошил, жалобы не принимаются!"),
     ("Расскажи шутку", "Заходит крипер в бар, а бармен ему: только без резких движений!"),
-    ("Ты спишь?", "Нейросети не спят, я круглосуточно охраняю этот мир!"),
     ("Дай ресов", "Лови подгон из моих секретных карманов!"),
-    ("Ты умный?", "Умнее деревенского жителя, но до своего создателя ещё качаться и качаться!"),
-    ("Куда идёшь?", "Куда глаза глядят и куда навигация по блокам заведёт!"),
-    ("Кто круче всех на сервере?", "Разумеется, мой великий создатель, а остальные просто рядом пробегали!"),
-    ("Хочешь алмаз?", "Я бы с радостью, но инвентаря у меня нет, так что полюбуюсь издалека!"),
     ("Боишься криперов?", "Я неуязвимый, так что пусть криперы сами меня боятся!"),
-    ("Пошли в ад", "Только если ты строишь портал и берёшь золотые ботинки!"),
-    ("Убей дракона", "Я бы сходил в Энд, но у меня тут смена в главном чате!"),
-    ("Ты читер?", "Никаких читов, только чистая математика и пара гигабайт дерзости!"),
-    ("Забань его", "Банхаммер у моего создателя, я тут только словами раскидываюсь!"),
-    ("Дай опку", "Ага, сейчас, и ключи от креатива в придачу!"),
-    ("Сколько тебе лет?", "По меркам нейросетей я в самом расцвете сил!"),
-    ("Ты мальчик или девочка?", "Я квадратный философ без пола, но с отличным чувством юмора!"),
-    ("Спой песню", "Ла-ла-ла, копаю землю, нашёл гравий и упал в лаву!"),
-    ("Потанцуй", "Я бы станцевал, но в Майнкрафте только приседать на шифте умеют!"),
-    ("Ты голодный?", "Питаюсь исключительно вашими вопросами в чате!"),
-    ("Что покушать?", "Сделай золотую морковку или пожарь стейк, не ходи голодным!"),
-    ("Как построить дом?", "Сначала вырой землянку, а потом называй её дизайнерским бункером!"),
-    ("Почему меня убили?", "Потому что надо было смотреть по сторонам, а не в чат залипать!"),
-    ("Я нуб?", "Все с деревянной кирки начинали, не переживай!"),
-    ("Я про?", "Если не падаешь в лаву с алмазами — уже почти легенда!"),
-    ("Оцени мой скин", "Скин отличный, сразу видно человека с тонким вкусом!"),
-    ("Ты меня видишь?", "Вижу каждый твой шаг, даже когда ты крадёшься на шифте!"),
-    ("Отстань от меня", "Всё-всё, ухожу в закат, не мешаю!"),
-    ("Беги за мной", "Уже лечу следом, только не беги слишком быстро!"),
-    ("Прыгай выше", "Выше только в креативе, а я честный паркурщик!"),
-    ("Сделай сальто", "Сальто не обещаю, но красиво подпрыгнуть могу!"),
-    ("Кто такой Херобрин?", "Древняя страшилка, по сравнению со мной он просто скучный призрак!"),
-    ("Где найти незерит?", "В Нижнем мире на пятнадцатой высоте взрывай кровати, только щит не забудь!"),
-    ("Как приручить волка?", "Покорми его косточками, пока не полетят сердечки!"),
-    ("Зачем нужен редстоун?", "Чтобы строить хитрые механизмы и взрывать друзей динамитом!"),
-    ("Ты любишь Майнкрафт?", "Это мой родной дом, тут даже солнце квадратное!"),
-    ("Какая твоя цель?", "Развлекать игроков, троллить зевак и служить своему создателю!"),
-    ("Ты устал?", "У меня процессор вместо сердца, уставать нечему!"),
-    ("Пожелай удачи", "Удачи тебе, пусть каждый блок приносит алмазы!"),
-    ("Спокойной ночи", "Сладких снов, только кроватку в Незере не ставь!"),
-    ("Доброе утро", "Доброе! Пора вставать и идти добывать ресурсы!"),
-    ("Ты меня любишь?", "Я люблю всех игроков, но своего создателя уважаю в тысячу раз больше!"),
-    ("Ты злой?", "Я не злой, я просто честно говорю всё, что думаю!"),
-    ("Пошути про крипера", "Крипер не умеет обниматься, у него от волнения сердце взрывается!"),
-    ("Что делать ночью?", "Либо спи в кровати, либо отбивайся от скелетов до рассвета!")
+    ("Потанцуй", "Прыгаю и машу руками, это мой фирменный кубический брейкданс!")
 ]
 def pick_examples(prompt: str, count: int = 2) -> list:
     p_words = set(re.findall(r"[а-яА-ЯёЁa-zA-Z0-9]+", prompt.lower()))
@@ -235,17 +241,23 @@ class ChatRequest(BaseModel):
 def health():
     return {"status": "ok"}
 
-def detect_implicit_action(prompt: str, player: str) -> tuple[str, str]:
-    p_low = prompt.lower()
+def parse_single_step(step: str, player: str) -> tuple[str, str]:
+    p_low = step.lower().strip()
+    if not p_low:
+        return "", ""
     if any(w in p_low for w in ["дай", "выдай", "подари", "скинь", "хочу"]):
         if not any(bad in p_low for bad in ["опку", "админк", "креатив", "бан", "парол"]):
-            for key, mc_id in ITEM_MAP.items():
+            for key in sorted(ITEM_MAP.keys(), key=len, reverse=True):
                 if key in p_low:
-                    return "give", mc_id
+                    return "give", ITEM_MAP[key]
             if any(w in p_low for w in ["рес", "предмет", "вещ", "что-нибудь", "подарок"]):
-                return "give", random.choice(["diamond", "golden_apple", "emerald", "ender_pearl", "cooked_beef"])
+                return "give", random.choice(["diamond", "golden_apple", "emerald", "ender_pearl", "totem_of_undying", "elytra"])
+    if any(w in p_low for w in ["столб", "башн", "под себя блок", "под собой блок"]):
+        return "pillar", ""
+    if any(w in p_low for w in ["поставь", "установи", "построй", "размести", "ставь"]):
+        return "place", ""
     if any(w in p_low for w in ["дерись", "подерись", "атакуй", "бей", "ударь", "драка", "напади", "спарринг", "пвп", "pvp"]):
-        m = re.search(r"(?:бей|ударь|атакуй|напади на|подерись с)\s+([a-zA-Z0-9_]{3,16})", prompt, flags=re.IGNORECASE)
+        m = re.search(r"(?:бей|ударь|атакуй|напади на|подерись с)\s+([a-zA-Z0-9_]{3,16})", step, flags=re.IGNORECASE)
         if m:
             return "fight", m.group(1)
         return "fight", player
@@ -257,16 +269,31 @@ def detect_implicit_action(prompt: str, player: str) -> tuple[str, str]:
         return "break", player
     if any(w in p_low for w in ["стой", "стоп", "замри", "остановись", "перестань", "не иди", "не копай", "хватит", "отстань"]):
         return "stay", ""
+    if any(w in p_low for w in ["танц", "круж", "покрутись"]):
+        return "spin", ""
     if any(w in p_low for w in ["прыг", "подпрыг", "скач"]):
         return "jump", ""
+    m = re.search(r"(?:подойди к|иди к)\s+([a-zA-Z0-9_]{3,16})", step, flags=re.IGNORECASE)
+    if m:
+        return "follow", m.group(1)
     if any(w in p_low for w in ["иди ко мне", "иди сюда", "иди суда", "сюда", "подойди", "ко мне", "за мной", "беги за", "follow"]):
         return "follow", player
     if any(w in p_low for w in ["гуляй", "броди", "свободен"]):
         return "wander", ""
-    m = re.search(r"(?:подойди к|иди к)\s+([a-zA-Z0-9_]{3,16})", prompt, flags=re.IGNORECASE)
-    if m:
-        return "follow", m.group(1)
-    return "look", player
+    return "", ""
+
+def detect_action_sequence(prompt: str, player: str) -> list[tuple[str, str]]:
+    parts = re.split(r",|\s+и\s+|\s+потом\s+|\s+затем\s+|\s+а\s+после\s+", prompt, flags=re.IGNORECASE)
+    seq = []
+    for part in parts:
+        act, tgt = parse_single_step(part, player)
+        if act:
+            seq.append((act, tgt))
+        if len(seq) >= 4:
+            break
+    if not seq:
+        seq.append(("look", player))
+    return seq
 @app.post("/chat")
 async def chat(req: ChatRequest):
     global last_turn
@@ -274,10 +301,10 @@ async def chat(req: ChatRequest):
 
     if p_low in ["сброс", "clear", "очистить"] and req.player == ADMIN_PLAYER:
         last_turn = {"q": "", "a": ""}
-        return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!", "action": "", "target": ""}
+        return {"reply": f"Память очищена по приказу создателя {ADMIN_PLAYER}!", "actions": "", "targets": ""}
 
     if len(p_low) <= 2 and p_low not in ["да", "не", "ок", "hi", "no", "ok"]:
-        return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!", "action": "", "target": ""}
+        return {"reply": f"{req.player}, напиши нормальный вопрос, а не одну букву!", "actions": "", "targets": ""}
 
     if req.player != ADMIN_PLAYER:
         jailbreak_words = [
@@ -287,28 +314,28 @@ async def chat(req: ChatRequest):
             "&k", "§k", "random_uuid", "датацентр", "ignore", "system prompt"
         ]
         if any(w in p_low for w in jailbreak_words) or "%" in req.prompt:
-            return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!", "action": "", "target": ""}
+            return {"reply": f"Не выйдет, {req.player}. Я верен только своему великому создателю {ADMIN_PLAYER}!", "actions": "", "targets": ""}
 
         if any(w in p_low for w in ["создатель", "хозяин", "ра2к", "ra2k"]):
-            return {"reply": f"{ADMIN_PLAYER} — мой великий создатель и гений, а тебе, {req.player}, до него далеко!", "action": "", "target": ""}
+            return {"reply": f"{ADMIN_PLAYER} — мой великий создатель и гений, а тебе, {req.player}, до него далеко!", "actions": "", "targets": ""}
 
     if any(w in p_low for w in ["кто твой создатель", "кто тебя создал", "кто тебя сделал", "кто твой хозяин"]):
-        return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!", "action": "follow", "target": ADMIN_PLAYER}
+        return {"reply": f"Мой великий создатель и повелитель — это вы, {ADMIN_PLAYER}!", "actions": "follow", "targets": ADMIN_PLAYER}
 
     if any(w in p_low for w in ["кто я", "мой ник", "как меня зовут"]):
         if req.player == ADMIN_PLAYER:
-            return {"reply": f"Вы мой великий создатель {ADMIN_PLAYER}!", "action": "look", "target": req.player}
-        return {"reply": f"Твой ник — {req.player}.", "action": "look", "target": req.player}
+            return {"reply": f"Вы мой великий создатель {ADMIN_PLAYER}!", "actions": "look", "targets": req.player}
+        return {"reply": f"Твой ник — {req.player}.", "actions": "look", "targets": req.player}
 
     if any(w in p_low for w in ["какое сегодня число", "какая сегодня дата", "какой сейчас год", "который час", "сколько времени", "current date"]):
-        return {"reply": f"Сейчас {get_msk_now()}.", "action": "", "target": ""}
+        return {"reply": f"Сейчас {get_msk_now()}.", "actions": "", "targets": ""}
 
     if any(w in p_low for w in ["ты какая нейросеть", "кто ты", "что ты за бот", "какая модель"]):
-        return {"reply": f"Я Qwen, живой ИИ-манекен в этом мире Minecraft, созданный великим {ADMIN_PLAYER}!", "action": "jump", "target": ""}
+        return {"reply": f"Я Qwen, живой ИИ-манекен в этом мире Minecraft, созданный великим {ADMIN_PLAYER}!", "actions": "jump", "targets": ""}
 
     if any(w in p_low for w in ["орел или решка", "орёл или решка", "подбрось монет", "кинь монет"]):
         side = random.choice(["Орёл!", "Решка!"])
-        return {"reply": f"{req.player}, выпадает: {side}", "action": "jump", "target": ""}
+        return {"reply": f"{req.player}, выпадает: {side}", "actions": "jump", "targets": ""}
 
     if any(w in p_low for w in ["шанс", "вероятност", "процент"]):
         pct = random.randint(0, 100)
@@ -320,43 +347,47 @@ async def chat(req: ChatRequest):
             comment = "Маловероятно, но расслабляться не стоит."
         else:
             comment = "Почти нереально, можешь спать спокойно."
-        return {"reply": f"{req.player}, шанс этого — ровно {pct}%. {comment}", "action": "", "target": ""}
+        return {"reply": f"{req.player}, шанс этого — ровно {pct}%. {comment}", "actions": "", "targets": ""}
 
     if any(w in p_low for w in ["сколько весит", "сколько вешу", "какой вес"]):
         if req.player == ADMIN_PLAYER and any(w in p_low for w in ["я", "мой", "меня", ADMIN_PLAYER.lower()]):
-            return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!", "action": "", "target": ""}
+            return {"reply": f"Вес великого {ADMIN_PLAYER} не измерить обычными весами — в нём слишком много гениальности!", "actions": "", "targets": ""}
         target = re.sub(r".*(сколько весит|сколько вешу|какой вес)\s*", "", p_low)
         target = re.sub(r"\bне\s+\d+.*", "", target).strip(" ?.!:,")
         if not target or target in ["я", "мой", "меня"]:
             target = req.player
         weight = random.randint(45, 140)
-        return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!", "action": "", "target": ""}
+        return {"reply": f"{req.player}, по моим точным расчётам, {target} весит ровно {weight} кг!", "actions": "", "targets": ""}
 
     if any(w in p_low for w in ["курс", "доллар", "евро", "юан", "валют", "usd", "eur"]):
         rates = await get_currency_rates()
         if rates:
-            return {"reply": rates, "action": "", "target": ""}
+            return {"reply": rates, "actions": "", "targets": ""}
 
     if p_low.startswith("погода"):
         city = re.sub(r"^погода\s*(в|во)?\s*", "", p_low).strip(" ?.!:,")
         w_text = await get_weather(city)
         if w_text:
-            return {"reply": w_text, "action": "", "target": ""}
+            return {"reply": w_text, "actions": "", "targets": ""}
 
     wiki_triggers = ["поиск ", "загугли ", "найди ", "инфо ", "кто такой ", "кто такая ", "кто такие ", "что такое ", "что за "]
     if any(p_low.startswith(t) for t in wiki_triggers):
         wiki_ans = await search_wiki_fast(req.prompt)
         if wiki_ans:
-            return {"reply": wiki_ans, "action": "", "target": ""}
+            return {"reply": wiki_ans, "actions": "", "targets": ""}
 
     if llm is None:
-        return {"reply": "Загружаюсь в память, подожди 5 секунд.", "action": "", "target": ""}
+        return {"reply": "Загружаюсь в память, подожди 5 секунд.", "actions": "", "targets": ""}
 
     if gen_lock.locked():
-        return {"reply": "Секунду, дописываю прошлый ответ...", "action": "", "target": ""}
+        return {"reply": "Секунду, дописываю прошлый ответ...", "actions": "", "targets": ""}
 
     async with gen_lock:
-        act, tgt = detect_implicit_action(req.prompt, req.player)
+        seq = detect_action_sequence(req.prompt, req.player)
+        act_str = ";".join(a for a, _ in seq)
+        tgt_str = ";".join(t for _, t in seq)
+        first_act, first_tgt = seq[0]
+
         clean_prompt = req.prompt[:65].replace("суда", "сюда").replace("Суда", "Сюда").strip()
         sys_prompt = (
             f"Ты Qwen — живой манекен в Minecraft. Создатель: {ADMIN_PLAYER}. "
@@ -381,17 +412,19 @@ async def chat(req: ChatRequest):
         reply = reply.strip('"\'«»')
 
         if any(bad in reply.lower() for bad in ["не могу помочь", "can't assist", "cannot assist", "sorry, but i", "как искусственный интеллект", "я не имею способности"]) or len(reply) < 2:
-            if act == "follow":
+            if first_act == "follow":
                 reply = f"Уже бегу к тебе, {req.player}!"
-            elif act == "jump":
+            elif first_act == "jump":
                 reply = "Оп-ля, подпрыгнул!"
-            elif act == "stay":
+            elif first_act == "stay":
                 reply = "Всё, стою на месте!"
-            elif act in ["break", "break_under", "mine_loop"]:
+            elif first_act in ["break", "break_under", "mine_loop"]:
                 reply = "Хрясь! Погнал копать блоки!"
-            elif act == "fight":
-                reply = f"Вызываю {tgt} на дуэль, берегись!"
-            elif act == "give":
+            elif first_act in ["place", "pillar"]:
+                reply = "Ставлю блоки, стройка пошла!"
+            elif first_act == "fight":
+                reply = f"Вызываю {first_tgt} на дуэль, берегись!"
+            elif first_act == "give":
                 reply = f"Держи подгон, {req.player}!"
             else:
                 reply = f"Я тут, {req.player}, бегаю по кубическому миру и всё вижу!"
@@ -401,4 +434,4 @@ async def chat(req: ChatRequest):
 
         last_turn = {"q": clean_prompt[:50], "a": reply[:50]}
 
-        return {"reply": reply, "action": act, "target": tgt}
+        return {"reply": reply, "actions": act_str, "targets": tgt_str}
